@@ -1,0 +1,67 @@
+# Builds the Android app (APK) and the Windows installer on every push to main,
+# then publishes both on the repository's Releases page.
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  VERSION_CODE: ${{ github.run_number }}
+  VERSION_NAME: 1.0.${{ github.run_number }}
+  APP_VERSION: 1.0.${{ github.run_number }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Write signing key from repository secret (if set)
+        env: { KEYSTORE_B64: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" }
+        if: env.KEYSTORE_B64 != ''
+        run: echo "$KEYSTORE_B64" | base64 -d > android/app/sideload.keystore
+      - name: Build APK
+        working-directory: android
+        env: { ANDROID_KEYSTORE_PASSWORD: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }
+        run: ./gradlew assembleRelease --no-daemon
+      - run: mv android/app/build/outputs/apk/release/app-release.apk DailyTodo-${{ env.VERSION_NAME }}.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: "*.apk" }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder --win --publish never -c.extraMetadata.version=${{ env.VERSION_NAME }}
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: "release/*.exe" }
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - name: Publish release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "v${VERSION_NAME}" *.apk *.exe \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Daily Todo ${VERSION_NAME}" \
+            --notes "Android: download the .apk on your phone and open it. Windows: run the .exe installer."

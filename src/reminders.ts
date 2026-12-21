@@ -1,0 +1,175 @@
+// Hourly reminders on each platform.
+//  - Android: notifications are scheduled ahead on the phone (they fire even if the app is closed).
+//  - Desktop (Electron) and browser: a timer fires them while the app is running (the desktop app
+//    keeps running in the system tray when you close its window).
+import { Capacitor } from "@capacitor/core";
+import { App as CapApp } from "@capacitor/app";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { auth } from "./firebase";
+import { Settings, Task, activeOn, dayKey, isQuietHour, reminderText, upcomingReminders } from "./logic";
+import { markDoneById, saveSettings } from "./store";
+
+declare global {
+  interface Window {
+    desktop?: {
+      show: () => void;
+      getStartAtLogin: () => Promise<boolean>;
+      setStartAtLogin: (on: boolean) => Promise<void>;
+    };
+  }
+}
+
+export const isAndroid = Capacitor.getPlatform() === "android";
+export const isDesktop = !!window.desktop;
+
+const CHANNEL = "reminders";
+const ACTION_TYPE = "REMINDER";
+const SCHEDULE_AHEAD = 24; // reminders queued on the phone; refreshed every time the app opens
+
+let androidReady: Promise<void> | null = null;
+
+function initAndroid() {
+  androidReady ??= (async () => {
+    await LocalNotifications.createChannel({
+      id: CHANNEL, name: "Hourly reminders", description: "Hourly nudges for unfinished tasks",
+      importance: 4, visibility: 1, vibration: true,
+    });
+    await LocalNotifications.registerActionTypes({
+      types: [{ id: ACTION_TYPE, actions: [
+        { id: "done", title: "Done ✓" },
+        { id: "snooze", title: "Snooze 1h" },
+      ] }],
+    });
+    await LocalNotifications.addListener("localNotificationActionPerformed", async (e) => {
+      await auth.authStateReady();
+      const uid = auth.currentUser?.uid;
+      if (!uid) return;
+      if (e.actionId === "done" && e.notification.extra?.taskId) {
+        await markDoneById(uid, e.notification.extra.taskId, dayKey(new Date()));
+      } else if (e.actionId === "snooze") {
+        await saveSettings(uid, { pausedUntil: Date.now() + 3600_000 });
+      }
+    });
+    // Opening the app clears old reminders from the notification shade.
+    const clear = () => LocalNotifications.removeAllDeliveredNotifications().catch(() => {});
+    clear();
+    CapApp.addListener("resume", clear);
+  })();
+  return androidReady;
+}
+
+export async function permissionState(): Promise<"granted" | "denied" | "prompt"> {
+  if (isAndroid) {
+    const p = await LocalNotifications.checkPermissions();
+    return p.display === "granted" ? "granted" : p.display === "denied" ? "denied" : "prompt";
+  }
+  if (!("Notification" in window)) return "denied";
+  return Notification.permission === "default" ? "prompt" : Notification.permission;
+}
+
+export async function requestPermission(): Promise<boolean> {
+  if (isAndroid) return (await LocalNotifications.requestPermissions()).display === "granted";
+  if (!("Notification" in window)) return false;
+  return (await Notification.requestPermission()) === "granted";
+}
+
+/** Android 12+: whether reminders can fire exactly on the hour. */
+export async function exactAlarmState(): Promise<string> {
+  if (!isAndroid) return "granted";
+  return (await LocalNotifications.checkExactNotificationSetting()).exact_alarm;
+}
+
+export async function requestExactAlarms() {
+  await LocalNotifications.changeExactNotificationSetting();
+  lastScheduleKey = ""; // reschedule with the new setting
+}
+
+let lastScheduleKey = "";
+
+/** Android: replace the queued reminders with ones matching the current list. */
+async function scheduleAndroid(tasks: Task[], settings: Settings) {
+  await initAndroid();
+  const slots = upcomingReminders(tasks, settings, new Date(), SCHEDULE_AHEAD);
+  const key = JSON.stringify(slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]));
+  if (key === lastScheduleKey) return;
+  lastScheduleKey = key;
+
+  const pending = await LocalNotifications.getPending();
+  if (pending.notifications.length) {
+    await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+  }
+  if ((await permissionState()) !== "granted" || !slots.length) return;
+  // Exact timing needs the "Alarms & reminders" permission; without it Android may deliver a few minutes late.
+  const exact = (await exactAlarmState()) === "granted";
+  await LocalNotifications.schedule({
+    notifications: slots.map((s, i) => ({
+      id: 1000 + i,
+      ...reminderText(s),
+      schedule: { at: s.at, allowWhileIdle: true },
+      isExactNotification: exact,
+      channelId: CHANNEL,
+      actionTypeId: ACTION_TYPE,
+      smallIcon: "ic_stat_todo",
+      group: "hourly",
+      extra: { taskId: s.tasks[0].id },
+    })),
+  });
+}
+
+// Desktop / browser: check every 20s whether a new hour has started.
+let latest: { tasks: Task[]; settings: Settings } | null = null;
+let timer: ReturnType<typeof setInterval> | null = null;
+
+function tick() {
+  if (!latest) return;
+  const { tasks, settings } = latest;
+  const now = new Date();
+  const hour = new Date(now);
+  hour.setMinutes(0, 0, 0);
+  const firedKey = "lastReminder";
+  if (now.getTime() - hour.getTime() > 5 * 60_000) return; // only within 5 min of the hour
+  if (localStorage.getItem(firedKey) === String(hour.getTime())) return;
+  localStorage.setItem(firedKey, String(hour.getTime()));
+  if (!settings.remindersOn || isQuietHour(hour.getHours(), settings) || hour.getTime() < settings.pausedUntil) return;
+  const active = activeOn(tasks, dayKey(hour));
+  if (active.length) showNow(reminderText({ at: hour, tasks: active }));
+}
+
+function showNow({ title, body }: { title: string; body: string }) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const n = new Notification(title, { body, tag: "hourly" });
+  n.onclick = () => (window.desktop ? window.desktop.show() : window.focus());
+}
+
+/** Call whenever tasks or settings change. */
+export function updateReminders(tasks: Task[], settings: Settings) {
+  if (isAndroid) {
+    scheduleAndroid(tasks, settings).catch((e) => console.error("schedule failed", e));
+    return;
+  }
+  latest = { tasks, settings };
+  timer ??= setInterval(tick, 20_000);
+}
+
+export async function testNotification(tasks: Task[]) {
+  const active = activeOn(tasks, dayKey(new Date()));
+  const text = active.length
+    ? reminderText({ at: new Date(), tasks: active })
+    : { title: "Daily Todo", body: "Reminders are working 🎉" };
+  if (isAndroid) {
+    await initAndroid();
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: 999, ...text, schedule: { at: new Date(Date.now() + 3000) }, isExactNotification: false, channelId: CHANNEL,
+        actionTypeId: active.length ? ACTION_TYPE : undefined, smallIcon: "ic_stat_todo",
+        extra: active.length ? { taskId: active[0].id } : undefined,
+      }],
+    });
+  } else {
+    showNow(text);
+  }
+}
+
+export function initPlatform() {
+  if (isAndroid) initAndroid().catch((e) => console.error(e));
+}
