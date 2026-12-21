@@ -13,7 +13,8 @@
     "test": "vitest run",
     "android:sync": "npm run build && npx cap sync android",
     "desktop": "npm run build && electron .",
-    "desktop:dist": "npm run build && electron-builder --win --publish never"
+    "desktop:dist": "npm run build && electron-builder --win --publish never",
+    "desktop:mac": "npm run build && electron-builder --mac --publish never"
   },
   "build": {
     "appId": "com.dailytodo.app",
@@ -34,7 +35,25 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
-    "artifactName": "LumiTrack-Setup-${version}.${ext}"
+    "artifactName": "LumiTrack-Setup-${version}.${ext}",
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build-assets/icon.png",
+      "category": "public.app-category.productivity",
+      "artifactName": "LumiTrack-${version}-mac.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "title": "LumiTrack"
+    }
   },
   "devDependencies": {
     "@capacitor/android": "^9.2.0",

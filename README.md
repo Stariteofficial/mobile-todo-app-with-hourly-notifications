@@ -20,6 +20,7 @@ Every push to `main` makes GitHub Actions build both apps and publish them on th
 
 - `LumiTrack-1.0.N.apk`: the Android app
 - `LumiTrack-Setup-1.0.N.exe`: the Windows installer
+- `LumiTrack-1.0.N-mac.dmg`: the Mac app (Apple Silicon and Intel)
 
 ## Installing
 
@@ -31,6 +32,13 @@ After installing:
 - On Samsung, Xiaomi, OnePlus and similar phones, go to Android Settings → Apps → LumiTrack → Battery and choose **Unrestricted**, or reminders may be delayed.
 
 **Windows:** download the `.exe` and run it. Windows SmartScreen may warn because the app isn't from the Microsoft Store: click **More info → Run anyway**. Closing the window keeps the app in the system tray so reminders continue. You can turn on **Start when I sign in to my PC** in Settings.
+
+**Mac:** open the `.dmg` and drag **LumiTrack** into **Applications**. The app isn't registered with Apple (that needs a paid Apple Developer account), so the first time you open it macOS blocks it:
+
+1. Open LumiTrack from Applications. macOS says it can't verify the app; click **Done** (or **Cancel**).
+2. Open **System Settings → Privacy & Security**, scroll down to the message about LumiTrack, and click **Open Anyway**. Confirm with your password or Touch ID.
+
+After that it opens normally. Closing the window keeps LumiTrack in the menu bar so reminders continue; quit it from the menu-bar icon or with ⌘Q. Allow notifications when macOS asks.
 
 Create an account on one device and sign in with the same email and password on the other.
 

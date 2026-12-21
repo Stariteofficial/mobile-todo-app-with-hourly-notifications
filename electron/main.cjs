@@ -1,4 +1,4 @@
-// Desktop (Windows) shell: runs the same web app, keeps running in the system tray
+// Desktop (Windows and Mac) shell: runs the same web app, keeps running in the system tray
 // so hourly reminders keep coming when the window is closed.
 const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, protocol, net, shell } = require("electron");
 const path = require("path");
@@ -54,7 +54,8 @@ app.whenReady().then(() => {
 
   createWindow();
 
-  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+  const traySize = process.platform === "darwin" ? 18 : 16; // Mac menu bar / Windows tray
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: traySize, height: traySize }));
   tray.setToolTip("LumiTrack");
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open LumiTrack", click: show },
@@ -65,6 +66,8 @@ app.whenReady().then(() => {
 });
 
 app.on("before-quit", () => { quitting = true; });
+// Mac: clicking the Dock icon brings the window back.
+app.on("activate", show);
 app.on("window-all-closed", () => { /* stay in the tray */ });
 
 ipcMain.on("show", show);

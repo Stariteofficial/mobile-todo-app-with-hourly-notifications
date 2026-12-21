@@ -80,7 +80,7 @@ export function SettingsView({ uid, user, settings, tasks }: { uid: string; user
         {isAndroid
           ? "Reminders are queued on your phone and arrive even when the app is closed. If you finish tasks on your PC, open the app on your phone to refresh them. If reminders are late or missing, turn off battery optimization for LumiTrack in your phone's settings."
           : isDesktop
-            ? "Reminders arrive while LumiTrack is running. Closing the window keeps it running in the system tray."
+            ? "Reminders arrive while LumiTrack is running. Closing the window keeps it running in the system tray (Windows) or menu bar (Mac)."
             : "Reminders arrive while this page is open."}
       </p>
 
@@ -108,7 +108,7 @@ export function SettingsView({ uid, user, settings, tasks }: { uid: string; user
           <h2>Desktop</h2>
           <div className="card-group">
             <label className="row">
-              <span>Start when I sign in to my PC</span>
+              <span>Start when I sign in to my computer</span>
               <input type="checkbox" className="switch" checked={startAtLogin}
                 onChange={async (e) => { await window.desktop!.setStartAtLogin(e.target.checked); setStartAtLogin(e.target.checked); }} />
             </label>

@@ -1,4 +1,4 @@
-# Builds the Android app (APK) and the Windows installer on every push to main,
+# Builds the Android app (APK), the Windows installer and the Mac app on every push to main,
 # then publishes both on the repository's Releases page.
 name: Build apps
 
@@ -53,8 +53,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: "release/*.exe" }
 
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder --mac --publish never "--config.extraMetadata.version=${{ env.VERSION_NAME }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: "release/*.dmg" }
+
   release:
-    needs: [android, windows]
+    needs: [android, windows, mac]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -62,7 +74,7 @@ jobs:
       - name: Publish release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release create "v${VERSION_NAME}" *.apk *.exe \
+          gh release create "v${VERSION_NAME}" *.apk *.exe *.dmg \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "LumiTrack ${VERSION_NAME}" \
-            --notes "Android: download the .apk on your phone and open it. Windows: run the .exe installer."
+            --notes "Android: download the .apk on your phone and open it. Windows: run the .exe installer. Mac: open the .dmg and drag LumiTrack to Applications (see the README for the one-time approval)."
