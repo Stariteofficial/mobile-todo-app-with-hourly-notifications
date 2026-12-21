@@ -48,7 +48,7 @@ export function AuthScreen() {
   return (
     <div className="center-screen">
       <form className="card auth" onSubmit={submit}>
-        <div className="logo">☑</div>
+        <img className="logo" src="./icon.png" alt="" />
         <h1>LumiTrack</h1>
         <p className="muted">
           {mode === "in" ? "Sign in to sync your list across your devices." : "Create an account. Use the same one on your phone and PC."}
