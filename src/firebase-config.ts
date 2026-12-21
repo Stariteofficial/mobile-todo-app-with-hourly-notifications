@@ -1,4 +1,4 @@
-// Firebase web app config (Firebase console → Project settings → Your apps → Daily Todo).
+// Firebase web app config (Firebase console → Project settings → Your apps → LumiTrack).
 // These values are not secret: your data is protected by the rules in firestore.rules.
 export const firebaseConfig = {
   apiKey: "AIzaSyDiOYAqovwMqgWDjteV0Y4oix4kTLBBnMM",

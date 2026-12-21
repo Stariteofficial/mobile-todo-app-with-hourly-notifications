@@ -30,7 +30,7 @@ function show() {
 function createWindow() {
   win = new BrowserWindow({
     width: 480, height: 820, minWidth: 360, minHeight: 500,
-    title: "Daily Todo", icon: ICON, autoHideMenuBar: true,
+    title: "LumiTrack", icon: ICON, autoHideMenuBar: true,
     show: !process.argv.includes("--hidden"),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -55,9 +55,9 @@ app.whenReady().then(() => {
   createWindow();
 
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
-  tray.setToolTip("Daily Todo");
+  tray.setToolTip("LumiTrack");
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Open Daily Todo", click: show },
+    { label: "Open LumiTrack", click: show },
     { type: "separator" },
     { label: "Quit", click: () => { quitting = true; app.quit(); } },
   ]));

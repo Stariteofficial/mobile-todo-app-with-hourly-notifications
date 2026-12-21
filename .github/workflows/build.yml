@@ -36,7 +36,7 @@ jobs:
         working-directory: android
         env: { ANDROID_KEYSTORE_PASSWORD: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }
         run: ./gradlew assembleRelease --no-daemon
-      - run: mv android/app/build/outputs/apk/release/app-release.apk DailyTodo-${{ env.VERSION_NAME }}.apk
+      - run: mv android/app/build/outputs/apk/release/app-release.apk LumiTrack-${{ env.VERSION_NAME }}.apk
       - uses: actions/upload-artifact@v4
         with: { name: android, path: "*.apk" }
 
@@ -64,5 +64,5 @@ jobs:
         run: |
           gh release create "v${VERSION_NAME}" *.apk *.exe \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
-            --title "Daily Todo ${VERSION_NAME}" \
+            --title "LumiTrack ${VERSION_NAME}" \
             --notes "Android: download the .apk on your phone and open it. Windows: run the .exe installer."

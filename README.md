@@ -1,8 +1,8 @@
-# Daily Todo
+# LumiTrack
 
 A daily todo list for your Android phone and Windows PC, synced between them, with hourly reminders for unfinished tasks.
 
-**Features:** hourly reminders with quiet hours and snooze, "Done" and "Snooze 1h" buttons on Android notifications, starred tasks, repeating tasks (every day, weekdays or chosen days), unfinished tasks carry over to the next day, drag to reorder, a progress bar for today, streaks, history, dark mode, works offline.
+**Features:** Android home-screen widgets (a 4×2 list and a 2×2 "next up"), a sound when you tick off a task, hourly reminders with quiet hours and snooze, "Done" and "Snooze 1h" buttons on Android notifications, starred tasks, repeating tasks (every day, weekdays or chosen days), unfinished tasks carry over to the next day, drag to reorder, a progress bar for today, streaks, history, dark mode, works offline.
 
 ## One-time setup
 
@@ -12,14 +12,14 @@ A daily todo list for your Android phone and Windows PC, synced between them, wi
 2. **Build → Authentication → Get started → Email/Password → Enable → Save.**
 3. **Build → Firestore Database → Create database.** Pick a location near you and choose **production mode**.
 4. In Firestore, open the **Rules** tab, replace everything with the contents of [`firestore.rules`](firestore.rules), and click **Publish**. This makes sure only you can read your tasks.
-5. Click the gear icon → **Project settings** → under **Your apps** click the **`</>`** (Web) icon, register an app called `Daily Todo` (no hosting needed), and copy the `firebaseConfig` values into [`src/firebase-config.ts`](src/firebase-config.ts).
+5. Click the gear icon → **Project settings** → under **Your apps** click the **`</>`** (Web) icon, register a web app (e.g. `LumiTrack`) (no hosting needed), and copy the `firebaseConfig` values into [`src/firebase-config.ts`](src/firebase-config.ts).
 
 ### 2. Build the apps
 
 Every push to `main` makes GitHub Actions build both apps and publish them on the repository's **Releases** page:
 
-- `DailyTodo-1.0.N.apk`: the Android app
-- `Daily Todo Setup 1.0.N.exe`: the Windows installer
+- `LumiTrack-1.0.N.apk`: the Android app
+- `LumiTrack-Setup-1.0.N.exe`: the Windows installer
 
 ## Installing
 
@@ -28,11 +28,20 @@ Every push to `main` makes GitHub Actions build both apps and publish them on th
 After installing:
 - Allow notifications when the app asks.
 - In Settings, tap **Allow** next to "Exactly on the hour" so reminders aren't late.
-- On Samsung, Xiaomi, OnePlus and similar phones, go to Android Settings → Apps → Daily Todo → Battery and choose **Unrestricted**, or reminders may be delayed.
+- On Samsung, Xiaomi, OnePlus and similar phones, go to Android Settings → Apps → LumiTrack → Battery and choose **Unrestricted**, or reminders may be delayed.
 
 **Windows:** download the `.exe` and run it. Windows SmartScreen may warn because the app isn't from the Microsoft Store: click **More info → Run anyway**. Closing the window keeps the app in the system tray so reminders continue. You can turn on **Start when I sign in to my PC** in Settings.
 
 Create an account on one device and sign in with the same email and password on the other.
+
+## Widgets (Android)
+
+Long-press your home screen → **Widgets** → **LumiTrack**, and drag one out:
+
+- **Today** (4×2, resizable): progress, streak and your unfinished tasks, starred first. Tap a circle to tick a task off (the app opens for a moment to save and sync it), tap **+** to add a task.
+- **Next up** (2×2): a progress ring, your next task and your streak.
+
+The widgets update whenever the app changes your list. Changes made on your PC show up after you next open the app on your phone.
 
 ## How reminders work
 

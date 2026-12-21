@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.dailytodo.app",
-  appName: "Daily Todo",
+  appName: "LumiTrack",
   webDir: "dist",
   plugins: {
     LocalNotifications: {

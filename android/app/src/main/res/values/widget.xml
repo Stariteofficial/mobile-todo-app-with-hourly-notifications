@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FBFAFF</color>
+    <color name="widget_text">#1C1C22</color>
+    <color name="widget_muted">#6E6E7A</color>
+    <color name="widget_line">#EFEFF4</color>
+    <color name="widget_track">#E6E6EC</color>
+    <color name="widget_accent">#5B5BD6</color>
+    <color name="widget_star">#E8A400</color>
+    <color name="widget_streak">#C2620C</color>
+
+    <string name="widget_today_title">Today</string>
+    <string name="widget_next_up">Next up</string>
+    <string name="widget_all_done">All done for today 🎉</string>
+    <string name="widget_no_tasks">Nothing on your list. Tap to add.</string>
+    <string name="widget_sign_in">Open LumiTrack to sign in</string>
+    <string name="widget_stale">Open LumiTrack to refresh</string>
+    <string name="widget_add">Add a task</string>
+    <string name="widget_list_description">Your tasks for today, with progress</string>
+    <string name="widget_compact_description">Today\'s progress and your next task</string>
+</resources>

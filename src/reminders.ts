@@ -155,7 +155,7 @@ export async function testNotification(tasks: Task[]) {
   const active = activeOn(tasks, dayKey(new Date()));
   const text = active.length
     ? reminderText({ at: new Date(), tasks: active })
-    : { title: "Daily Todo", body: "Reminders are working 🎉" };
+    : { title: "LumiTrack", body: "Reminders are working 🎉" };
   if (isAndroid) {
     await initAndroid();
     await LocalNotifications.schedule({

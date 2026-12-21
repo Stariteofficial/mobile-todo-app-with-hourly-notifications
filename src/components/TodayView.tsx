@@ -9,6 +9,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { DayView, Settings, Task, carriedDays, isDoneOn, isOnDay, isRepeating, repeatLabel } from "../logic";
 import { addTask, deleteTask, saveOrder, saveSettings, setDone, updateTask } from "../store";
 import { RepeatPicker } from "./RepeatPicker";
+import { playAllDone, playTick } from "../sound";
 
 interface Props {
   uid: string;
@@ -54,8 +55,8 @@ export function TodayView({ uid, tasks, view, today, settings, loaded }: Props) 
         </div>
       )}
 
-      {view.starred.length > 0 && <Section title="★ Starred" uid={uid} tasks={view.starred} today={today} />}
-      {view.normal.length > 0 && <Section title={view.starred.length ? "Tasks" : ""} uid={uid} tasks={view.normal} today={today} />}
+      {view.starred.length > 0 && <Section title="★ Starred" uid={uid} tasks={view.starred} today={today} remaining={view.total - view.doneCount} />}
+      {view.normal.length > 0 && <Section title={view.starred.length ? "Tasks" : ""} uid={uid} tasks={view.normal} today={today} remaining={view.total - view.doneCount} />}
 
       {view.done.length > 0 && (
         <section>
@@ -120,7 +121,7 @@ function AddTask({ uid, today, nextOrder }: { uid: string; today: string; nextOr
   );
 }
 
-function Section({ title, uid, tasks, today }: { title: string; uid: string; tasks: Task[]; today: string }) {
+function Section({ title, uid, tasks, today, remaining }: { title: string; uid: string; tasks: Task[]; today: string; remaining: number }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 0, tolerance: 5 } }),
@@ -137,7 +138,7 @@ function Section({ title, uid, tasks, today }: { title: string; uid: string; tas
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
           <ul className="list">
-            {tasks.map((t) => <TaskRow key={t.id} uid={uid} task={t} today={today} sortable />)}
+            {tasks.map((t) => <TaskRow key={t.id} uid={uid} task={t} today={today} sortable remaining={remaining} />)}
           </ul>
         </SortableContext>
       </DndContext>
@@ -145,7 +146,7 @@ function Section({ title, uid, tasks, today }: { title: string; uid: string; tas
   );
 }
 
-function TaskRow({ uid, task, today, sortable, offDay }: { uid: string; task: Task; today: string; sortable?: boolean; offDay?: boolean }) {
+function TaskRow({ uid, task, today, sortable, offDay, remaining = 0 }: { uid: string; task: Task; today: string; sortable?: boolean; offDay?: boolean; remaining?: number }) {
   const s = useSortable({ id: task.id, disabled: !sortable });
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(task.title);
@@ -192,7 +193,10 @@ function TaskRow({ uid, task, today, sortable, offDay }: { uid: string; task: Ta
       {sortable && (
         <span className="handle" {...s.attributes} {...s.listeners} aria-label="Drag to reorder">⋮⋮</span>
       )}
-      {!offDay && <button className={`check ${done ? "on" : ""}`} onClick={() => setDone(uid, task, today, !done)} aria-label={done ? "Mark not done" : "Mark done"}>
+      {!offDay && <button className={`check ${done ? "on" : ""}`} onClick={() => {
+        if (!done) (remaining === 1 ? playAllDone : playTick)();
+        setDone(uid, task, today, !done);
+      }} aria-label={done ? "Mark not done" : "Mark done"}>
         {done ? "✓" : ""}
       </button>}
       <div className="task-main" onClick={() => setEditing(true)}>

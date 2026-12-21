@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { User } from "firebase/auth";
 import { configured } from "./firebase";
-import { dayView, streaks } from "./logic";
+import { activeOn, dayView, streaks } from "./logic";
+import { ADD_EVENT, updateWidget } from "./widget";
 import { useData, useToday, useUser, saveDayStat } from "./store";
 import { permissionState, requestPermission, updateReminders } from "./reminders";
 import { AuthScreen } from "./components/AuthScreen";
@@ -29,7 +30,10 @@ export default function App() {
 function Signed() {
   const user = useUser();
   if (user === undefined) return <div className="center-screen"><div className="spinner" /></div>;
-  if (!user) return <AuthScreen />;
+  if (!user) {
+    updateWidget(null);
+    return <AuthScreen />;
+  }
   return <Main user={user} />;
 }
 
@@ -50,6 +54,23 @@ function Main({ user }: { user: User }) {
   useEffect(() => {
     if (data.loaded) updateReminders(data.tasks, data.settings);
   }, [data.tasks, data.settings, data.loaded]);
+
+  // Keep the Android home-screen widgets up to date.
+  useEffect(() => {
+    if (data.loaded) {
+      updateWidget({ date: today, total: view.total, done: view.doneCount, streak: streak.current, active: activeOn(data.tasks, today) });
+    }
+  }, [data.loaded, data.tasks, today, view.total, view.doneCount, streak.current]);
+
+  // The widget's + button: show Today and focus the add box.
+  useEffect(() => {
+    const onAdd = () => {
+      setTab("today");
+      setTimeout(() => document.querySelector<HTMLInputElement>(".add-row input")?.focus(), 150);
+    };
+    window.addEventListener(ADD_EVENT, onAdd);
+    return () => window.removeEventListener(ADD_EVENT, onAdd);
+  }, []);
 
   // Record today's progress (used for streaks and history).
   useEffect(() => {

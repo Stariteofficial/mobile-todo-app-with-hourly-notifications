@@ -5,6 +5,7 @@ import { Settings, Task } from "../logic";
 import { saveSettings } from "../store";
 import { exactAlarmState, isAndroid, isDesktop, permissionState, requestExactAlarms, requestPermission, testNotification } from "../reminders";
 import { Theme, getTheme, setTheme } from "../theme";
+import { playTick, setSoundOn, soundOn } from "../sound";
 
 const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
 
@@ -13,6 +14,7 @@ export function SettingsView({ uid, user, settings, tasks }: { uid: string; user
   const [theme, setThemeState] = useState<Theme>(getTheme());
   const [startAtLogin, setStartAtLogin] = useState<boolean | null>(null);
   const [exact, setExact] = useState("granted");
+  const [sound, setSound] = useState(soundOn());
   const paused = settings.pausedUntil > Date.now();
 
   useEffect(() => {
@@ -76,14 +78,19 @@ export function SettingsView({ uid, user, settings, tasks }: { uid: string; user
       </div>
       <p className="muted small">
         {isAndroid
-          ? "Reminders are queued on your phone and arrive even when the app is closed. If you finish tasks on your PC, open the app on your phone to refresh them. If reminders are late or missing, turn off battery optimization for Daily Todo in your phone's settings."
+          ? "Reminders are queued on your phone and arrive even when the app is closed. If you finish tasks on your PC, open the app on your phone to refresh them. If reminders are late or missing, turn off battery optimization for LumiTrack in your phone's settings."
           : isDesktop
-            ? "Reminders arrive while Daily Todo is running. Closing the window keeps it running in the system tray."
+            ? "Reminders arrive while LumiTrack is running. Closing the window keeps it running in the system tray."
             : "Reminders arrive while this page is open."}
       </p>
 
-      <h2>Appearance</h2>
+      <h2>Appearance & sound</h2>
       <div className="card-group">
+        <label className="row">
+          <span>Sound when I tick off a task</span>
+          <input type="checkbox" className="switch" checked={sound}
+            onChange={(e) => { setSoundOn(e.target.checked); setSound(e.target.checked); if (e.target.checked) playTick(); }} />
+        </label>
         <div className="row">
           <span>Theme</span>
           <div className="seg small">
@@ -116,7 +123,7 @@ export function SettingsView({ uid, user, settings, tasks }: { uid: string; user
           <button onClick={() => signOut(auth)}>Sign out</button>
         </div>
       </div>
-      <p className="muted small center">Daily Todo {__APP_VERSION__}</p>
+      <p className="muted small center">LumiTrack {__APP_VERSION__}</p>
     </div>
   );
 }

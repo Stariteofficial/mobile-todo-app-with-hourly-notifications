@@ -1,9 +1,9 @@
 {
-  "name": "daily-todo",
+  "name": "lumitrack",
   "private": true,
   "version": "1.0.0",
-  "description": "Daily todo list with hourly reminders and sync",
-  "author": "Daily Todo",
+  "description": "LumiTrack: daily todo list with hourly reminders and sync",
+  "author": "LumiTrack",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "com.dailytodo.app",
-    "productName": "Daily Todo",
+    "productName": "LumiTrack",
     "files": [
       "dist/**",
       "electron/**",
@@ -33,7 +33,8 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "artifactName": "LumiTrack-Setup-${version}.${ext}"
   },
   "devDependencies": {
     "@capacitor/android": "^9.2.0",

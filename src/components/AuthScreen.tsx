@@ -49,7 +49,7 @@ export function AuthScreen() {
     <div className="center-screen">
       <form className="card auth" onSubmit={submit}>
         <div className="logo">☑</div>
-        <h1>Daily Todo</h1>
+        <h1>LumiTrack</h1>
         <p className="muted">
           {mode === "in" ? "Sign in to sync your list across your devices." : "Create an account. Use the same one on your phone and PC."}
         </p>
