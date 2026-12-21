@@ -4,8 +4,9 @@
   --text: #1c1c22;
   --muted: #6e6e7a;
   --line: #e6e6ec;
-  --accent: #5b5bd6;
-  --accent-soft: #ececfb;
+  --accent: #0a7d93;
+  --accent-soft: #e0f3f6;
+  --on-accent: #ffffff;
   --star: #e8a400;
   --good: #2f9e5b;
   --warn: #c2620c;
@@ -20,8 +21,9 @@
   --text: #ececf1;
   --muted: #9a9aa6;
   --line: #2e2f37;
-  --accent: #8b8bf5;
-  --accent-soft: #2a2a48;
+  --accent: #22d3e6;
+  --accent-soft: #0f3640;
+  --on-accent: #012b36;
   --star: #f5c04a;
   --good: #4fc27f;
   --warn: #f0a050;
@@ -43,7 +45,7 @@ button {
   border-radius: 10px; padding: 7px 12px;
 }
 button:disabled { opacity: 0.5; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.danger { color: var(--danger); }
 button.link { border: 0; background: none; color: var(--accent); padding: 4px; }
 input, select {
@@ -104,7 +106,7 @@ main { flex: 1; padding: 8px 14px calc(90px + env(safe-area-inset-bottom)); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { border-radius: 999px; padding: 5px 12px; font-size: 14px; }
 .chip.day { width: 36px; height: 36px; padding: 0; }
-.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 /* Progress */
 .progress { margin: 0 4px 14px; }

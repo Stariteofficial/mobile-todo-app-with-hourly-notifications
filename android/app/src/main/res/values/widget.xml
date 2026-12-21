@@ -5,7 +5,8 @@
     <color name="widget_muted">#6E6E7A</color>
     <color name="widget_line">#EFEFF4</color>
     <color name="widget_track">#E6E6EC</color>
-    <color name="widget_accent">#5B5BD6</color>
+    <color name="widget_accent">#0A7D93</color>
+    <color name="widget_on_accent">#FFFFFF</color>
     <color name="widget_star">#E8A400</color>
     <color name="widget_streak">#C2620C</color>
 
