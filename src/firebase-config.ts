@@ -1,10 +1,10 @@
-// Paste your Firebase web app config here (Firebase console → Project settings → Your apps → Web app).
+// Firebase web app config (Firebase console → Project settings → Your apps → Daily Todo).
 // These values are not secret: your data is protected by the rules in firestore.rules.
 export const firebaseConfig = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
-  projectId: "PASTE_PROJECT_ID",
-  storageBucket: "PASTE_PROJECT_ID.firebasestorage.app",
-  messagingSenderId: "PASTE_SENDER_ID",
-  appId: "PASTE_APP_ID",
+  apiKey: "AIzaSyDiOYAqovwMqgWDjteV0Y4oix4kTLBBnMM",
+  authDomain: "daily-todo-5ec5d.firebaseapp.com",
+  projectId: "daily-todo-5ec5d",
+  storageBucket: "daily-todo-5ec5d.firebasestorage.app",
+  messagingSenderId: "1034340884053",
+  appId: "1:1034340884053:web:05415332851eaaa749bedc",
 };
