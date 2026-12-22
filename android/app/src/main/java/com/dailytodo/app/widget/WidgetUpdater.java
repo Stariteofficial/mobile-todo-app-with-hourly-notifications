@@ -47,10 +47,11 @@ public class WidgetUpdater {
         if (!d.signedIn) return context.getString(R.string.widget_sign_in);
         if (week) {
             if (d.isWeekStale()) return context.getString(R.string.widget_stale);
+            if (d.goalsTotal > 0 && d.goalsDone >= d.goalsTotal) return "🔥 All goals done! 🎉";
             return "🔥 " + d.goalsDone + "/" + d.goalsTotal + " goals";
         }
         if (d.isStale()) return context.getString(R.string.widget_stale);
-        String s = "🔥 " + d.done + "/" + d.total + " done";
+        String s = d.total > 0 && d.done >= d.total ? "🔥 All done! 🎉" : "🔥 " + d.done + "/" + d.total + " done";
         if (d.streak > 0) s += " · 🏆 " + d.streak;
         return s;
     }
@@ -112,9 +113,9 @@ public class WidgetUpdater {
         String next;
         if (!d.signedIn) next = context.getString(R.string.widget_sign_in);
         else if (d.isStale()) next = context.getString(R.string.widget_stale);
-        else if (d.tasks.isEmpty()) next = context.getString(d.total > 0 ? R.string.widget_all_done : R.string.widget_no_tasks);
+        else if (d.nextTask() == null) next = context.getString(d.total > 0 ? R.string.widget_all_done : R.string.widget_no_tasks);
         else {
-            WidgetData.Item first = d.tasks.get(0);
+            WidgetData.Item first = d.nextTask();
             next = (first.starred ? "★ " : "") + first.title;
         }
         v.setTextViewText(R.id.compact_next, next);

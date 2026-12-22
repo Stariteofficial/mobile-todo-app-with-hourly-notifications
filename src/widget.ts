@@ -30,10 +30,12 @@ export interface WidgetInput {
   done: number;
   streak: number;
   active: Task[];
+  doneToday: Task[];
   week: string;
   goalsTotal: number;
   goalsDone: number;
   activeGoals: Goal[];
+  doneGoals: Goal[];
 }
 
 export function updateWidget(p: WidgetInput | null) {
@@ -43,9 +45,16 @@ export function updateWidget(p: WidgetInput | null) {
     p
       ? {
           date: p.date, total: p.total, done: p.done, streak: p.streak,
-          tasks: p.active.slice(0, 50).map((t) => ({ id: t.id, title: t.title, starred: t.starred })),
+          // Unfinished first, then today's finished ones (shown struck through).
+          tasks: [
+            ...p.active.slice(0, 50).map((t) => ({ id: t.id, title: t.title, starred: t.starred })),
+            ...p.doneToday.slice(0, 30).map((t) => ({ id: t.id, title: t.title, starred: t.starred, done: true })),
+          ],
           week: p.week, goalsTotal: p.goalsTotal, goalsDone: p.goalsDone,
-          goals: p.activeGoals.slice(0, 50).map((g) => ({ id: g.id, title: g.title, progress: goalProgress(g, p.week), target: g.target })),
+          goals: [
+            ...p.activeGoals.slice(0, 50).map((g) => ({ id: g.id, title: g.title, progress: goalProgress(g, p.week), target: g.target })),
+            ...p.doneGoals.slice(0, 30).map((g) => ({ id: g.id, title: g.title, progress: goalProgress(g, p.week), target: g.target, done: true })),
+          ],
           // The widgets pick one per hour.
           quotes: quotes ? quoteOrder.map(formatQuote) : [],
           shortQuotes: quotes ? quoteOrder.filter(SHORT).map((q) => `“${q.text}”`) : [],
@@ -69,15 +78,15 @@ async function handle(url: string) {
     window.dispatchEvent(new Event(ADD_EVENT));
   } else if (action === "addgoal") {
     window.dispatchEvent(new Event(ADD_GOAL_EVENT));
-  } else if (action === "done" || action === "goal") {
+  } else if (action === "done" || action === "undone" || action === "goal" || action === "goalundo") {
     const id = u.searchParams.get("id");
     await auth.authStateReady();
     const uid = auth.currentUser?.uid;
     if (!id || !uid) return;
-    playTick();
+    if (action === "done" || action === "goal") playTick();
     const today = dayKey(new Date());
-    if (action === "done") await markDoneById(uid, id, today);
-    else await stepGoalById(uid, id, weekOf(today));
+    if (action === "done" || action === "undone") await markDoneById(uid, id, today, action === "done");
+    else await stepGoalById(uid, id, weekOf(today), action === "goal" ? 1 : -1);
     // Go back to the home screen once it's saved, so ticking from the widget feels quick.
     setTimeout(() => CapApp.minimizeApp().catch(() => {}), 700);
   }

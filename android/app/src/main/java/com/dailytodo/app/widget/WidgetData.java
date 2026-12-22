@@ -26,8 +26,10 @@ public class WidgetData {
         public final boolean starred;
         public final int progress;
         public final int target;
+        public final boolean done;
 
-        Item(String id, String title, boolean starred, int progress, int target) {
+        Item(String id, String title, boolean starred, int progress, int target, boolean done) {
+            this.done = done;
             this.id = id;
             this.title = title;
             this.starred = starred;
@@ -72,14 +74,14 @@ public class WidgetData {
             if (arr != null) {
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject t = arr.getJSONObject(i);
-                    d.tasks.add(new Item(t.optString("id"), t.optString("title"), t.optBoolean("starred"), 0, 1));
+                    d.tasks.add(new Item(t.optString("id"), t.optString("title"), t.optBoolean("starred"), 0, 1, t.optBoolean("done")));
                 }
             }
             arr = o.optJSONArray("goals");
             if (arr != null) {
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject g = arr.getJSONObject(i);
-                    d.goals.add(new Item(g.optString("id"), g.optString("title"), false, g.optInt("progress"), g.optInt("target", 1)));
+                    d.goals.add(new Item(g.optString("id"), g.optString("title"), false, g.optInt("progress"), g.optInt("target", 1), g.optBoolean("done")));
                 }
             }
             strings(o.optJSONArray("quotes"), d.quotes);
@@ -93,6 +95,12 @@ public class WidgetData {
     private static void strings(JSONArray arr, List<String> out) {
         if (arr == null) return;
         for (int i = 0; i < arr.length(); i++) out.add(arr.optString(i));
+    }
+
+    /** The first unfinished task, or null. */
+    public Item nextTask() {
+        for (Item t : tasks) if (!t.done) return t;
+        return null;
     }
 
     /** The saved list is from an earlier day: the app needs opening to work out today's list. */

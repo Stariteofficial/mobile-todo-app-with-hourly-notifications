@@ -96,10 +96,10 @@ export function setDone(uid: string, t: Task, day: string, done: boolean) {
   return updateDoc(taskDoc(uid, t.id), { done, doneDate: done ? day : null });
 }
 
-/** Mark done by id (used by the notification "Done" button, before the list has loaded). */
-export async function markDoneById(uid: string, id: string, day: string) {
+/** Mark done (or not done) by id (used by the notification "Done" button and the widget, before the list has loaded). */
+export async function markDoneById(uid: string, id: string, day: string, done = true) {
   const snap = await getDoc(taskDoc(uid, id));
-  if (snap.exists()) await setDone(uid, { ...(snap.data() as Task), id }, day, true);
+  if (snap.exists()) await setDone(uid, { ...(snap.data() as Task), id }, day, done);
 }
 
 export function updateTask(uid: string, id: string, patch: Partial<Omit<Task, "id">>) {
@@ -148,12 +148,13 @@ export function stepGoal(uid: string, g: Goal, week: string, by: 1 | -1) {
   return updateDoc(goalDoc(uid, g.id), { count: increment(by), doneWeek: next >= g.target ? week : null });
 }
 
-/** +1 by id (used by the widget's tap, before the list has loaded). */
-export async function stepGoalById(uid: string, id: string, week: string) {
+/** +1 or -1 by id (used by the widget's taps, before the list has loaded). */
+export async function stepGoalById(uid: string, id: string, week: string, by: 1 | -1 = 1) {
   const snap = await getDoc(goalDoc(uid, id));
   if (!snap.exists()) return;
   const g = withGoalDefaults(snap.data(), id);
-  if (goalProgress(g, week) < g.target) await stepGoal(uid, g, week, 1);
+  const p = goalProgress(g, week);
+  if (by === 1 ? p < g.target : p > 0) await stepGoal(uid, g, week, by);
 }
 
 export function updateGoal(uid: string, id: string, patch: Partial<Omit<Goal, "id">>) {

@@ -70,8 +70,8 @@ function Main({ user }: { user: User }) {
   useEffect(() => {
     if (data.loaded) {
       updateWidget({
-        date: today, total: view.total, done: view.doneCount, streak: streak.current, active: activeOn(data.tasks, today),
-        week, goalsTotal: wv.total, goalsDone: wv.doneCount, activeGoals: wv.active,
+        date: today, total: view.total, done: view.doneCount, streak: streak.current, active: activeOn(data.tasks, today), doneToday: view.done,
+        week, goalsTotal: wv.total, goalsDone: wv.doneCount, activeGoals: wv.active, doneGoals: wv.done,
       });
     }
   }, [data.loaded, data.tasks, data.goals, today, view.total, view.doneCount, streak.current, week, wv, prefs]);
