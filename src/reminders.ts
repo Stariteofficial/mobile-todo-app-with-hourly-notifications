@@ -6,7 +6,7 @@ import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { auth } from "./firebase";
-import { Settings, Task, activeOn, dayKey, isQuietHour, reminderText, upcomingReminders } from "./logic";
+import { Goal, Settings, Task, activeOn, dayKey, isQuietHour, reminderText, upcomingReminders, weeklyNudge } from "./logic";
 import { markDoneById, saveSettings } from "./store";
 
 declare global {
@@ -87,10 +87,11 @@ export async function requestExactAlarms() {
 let lastScheduleKey = "";
 
 /** Android: replace the queued reminders with ones matching the current list. */
-async function scheduleAndroid(tasks: Task[], settings: Settings) {
+async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[]) {
   await initAndroid();
   const slots = upcomingReminders(tasks, settings, new Date(), SCHEDULE_AHEAD);
-  const key = JSON.stringify(slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]));
+  const nudge = weeklyNudge(goals, settings, new Date());
+  const key = JSON.stringify([slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]), nudge && [nudge.at.getTime(), nudge.left]]);
   if (key === lastScheduleKey) return;
   lastScheduleKey = key;
 
@@ -98,7 +99,7 @@ async function scheduleAndroid(tasks: Task[], settings: Settings) {
   if (pending.notifications.length) {
     await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
   }
-  if ((await permissionState()) !== "granted" || !slots.length) return;
+  if ((await permissionState()) !== "granted" || (!slots.length && !nudge)) return;
   // Exact timing needs the "Alarms & reminders" permission; without it Android may deliver a few minutes late.
   const exact = (await exactAlarmState()) === "granted";
   await LocalNotifications.schedule({
@@ -114,15 +115,30 @@ async function scheduleAndroid(tasks: Task[], settings: Settings) {
       extra: { taskId: s.tasks[0].id },
     })),
   });
+  if (nudge) {
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: 2000, ...nudgeText(nudge.left), schedule: { at: nudge.at, allowWhileIdle: true },
+        isExactNotification: exact, channelId: CHANNEL, smallIcon: "ic_stat_todo",
+      }],
+    });
+  }
+}
+
+function nudgeText(left: number) {
+  return {
+    title: left === 1 ? "1 weekly goal left" : `${left} weekly goals left`,
+    body: "The week ends tonight. There's still time to finish strong! 💪",
+  };
 }
 
 // Desktop / browser: check every 20s whether a new hour has started.
-let latest: { tasks: Task[]; settings: Settings } | null = null;
+let latest: { tasks: Task[]; settings: Settings; goals: Goal[] } | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 
 function tick() {
   if (!latest) return;
-  const { tasks, settings } = latest;
+  const { tasks, settings, goals } = latest;
   const now = new Date();
   const hour = new Date(now);
   hour.setMinutes(0, 0, 0);
@@ -130,24 +146,26 @@ function tick() {
   if (now.getTime() - hour.getTime() > 5 * 60_000) return; // only within 5 min of the hour
   if (localStorage.getItem(firedKey) === String(hour.getTime())) return;
   localStorage.setItem(firedKey, String(hour.getTime()));
+  const nudge = weeklyNudge(goals, settings, new Date(hour.getTime() - 1000));
+  if (nudge && nudge.at.getTime() === hour.getTime()) showNow(nudgeText(nudge.left), "weekly");
   if (!settings.remindersOn || isQuietHour(hour.getHours(), settings) || hour.getTime() < settings.pausedUntil) return;
   const active = activeOn(tasks, dayKey(hour));
   if (active.length) showNow(reminderText({ at: hour, tasks: active }));
 }
 
-function showNow({ title, body }: { title: string; body: string }) {
+function showNow({ title, body }: { title: string; body: string }, tag = "hourly") {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  const n = new Notification(title, { body, tag: "hourly" });
+  const n = new Notification(title, { body, tag });
   n.onclick = () => (window.desktop ? window.desktop.show() : window.focus());
 }
 
 /** Call whenever tasks or settings change. */
-export function updateReminders(tasks: Task[], settings: Settings) {
+export function updateReminders(tasks: Task[], settings: Settings, goals: Goal[] = []) {
   if (isAndroid) {
-    scheduleAndroid(tasks, settings).catch((e) => console.error("schedule failed", e));
+    scheduleAndroid(tasks, settings, goals).catch((e) => console.error("schedule failed", e));
     return;
   }
-  latest = { tasks, settings };
+  latest = { tasks, settings, goals };
   timer ??= setInterval(tick, 20_000);
 }
 

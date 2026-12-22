@@ -179,3 +179,33 @@ section { margin-bottom: 14px; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(18px); }
+
+/* Quotes */
+.quote { position: relative; margin: 6px 0 14px; padding: 14px 40px 14px 16px; border-radius: 14px; background: var(--accent-soft); }
+.quote blockquote { margin: 0; font-style: italic; line-height: 1.45; }
+.quote figcaption { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.quote-next { position: absolute; right: 6px; top: 6px; border: 0; background: none; color: var(--accent); font-size: 18px; padding: 4px 8px; }
+
+/* Week tab */
+.week-range { color: var(--muted); font-size: 14px; margin: -4px 4px 12px; }
+.progress-label .strong { color: var(--text); font-weight: 600; }
+.goal { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.goal:last-child { border-bottom: 0; }
+.goal-top { display: flex; align-items: center; gap: 10px; }
+.goal.done .task-title { text-decoration: line-through; color: var(--muted); }
+.goal-count { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.goal-bottom { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.pips { flex: 1; display: flex; gap: 5px; flex-wrap: wrap; }
+.pips > span { width: 22px; height: 8px; border-radius: 9px; background: var(--line); }
+.pips > span.on { background: var(--accent); }
+.goal.done .pips > span.on { background: var(--good); }
+.bar.thin { width: 100%; height: 8px; }
+.step { padding: 3px 12px; font-weight: 600; color: var(--accent); }
+.step.minus { color: var(--muted); font-weight: 500; }
+.goal-options { padding: 6px 4px 2px; display: flex; flex-direction: column; gap: 6px; }
+.opt { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 15px; }
+.stepper { display: inline-flex; align-items: center; gap: 10px; }
+.stepper button { width: 34px; height: 34px; padding: 0; font-size: 18px; }
+.stepper b { min-width: 48px; text-align: center; }
+.list.goals { margin-bottom: 14px; }
+.history-h { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 18px 4px 0; }

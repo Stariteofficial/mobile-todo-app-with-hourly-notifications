@@ -10,6 +10,8 @@ import { DayView, Settings, Task, carriedDays, isDoneOn, isOnDay, isRepeating, r
 import { addTask, deleteTask, saveOrder, saveSettings, setDone, updateTask } from "../store";
 import { RepeatPicker } from "./RepeatPicker";
 import { playAllDone, playTick } from "../sound";
+import { quoteOn } from "../quotes";
+import { QuoteCard } from "./QuoteCard";
 
 interface Props {
   uid: string;
@@ -34,7 +36,7 @@ export function TodayView({ uid, tasks, view, today, settings, loaded }: Props) 
       {view.total > 0 && (
         <div className="progress">
           <div className="progress-label">
-            <span>{view.doneCount === view.total ? "All done for today! 🎉" : `${view.doneCount} of ${view.total} done`}</span>
+            <span className="strong">{view.doneCount === view.total ? "🔥 All done for today! 🎉" : `🔥 ${view.doneCount} of ${view.total} done`}</span>
             <span>{pct}%</span>
           </div>
           <div className="bar"><div style={{ width: `${pct}%` }} /></div>
@@ -69,6 +71,10 @@ export function TodayView({ uid, tasks, view, today, settings, loaded }: Props) 
             </ul>
           )}
         </section>
+      )}
+
+      {quoteOn() && view.total > 0 && (
+        <QuoteCard mood={view.doneCount === view.total ? "allDone" : tasks.some((t) => carriedDays(t, today) > 0) ? "keepGoing" : "normal"} />
       )}
 
       {otherRepeats.length > 0 && (

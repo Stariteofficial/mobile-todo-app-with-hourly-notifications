@@ -10,7 +10,13 @@
     <color name="widget_star">#E8A400</color>
     <color name="widget_streak">#C2620C</color>
 
+    <color name="widget_tab_bg">#E0F3F6</color>
+    <color name="widget_quote">#3F7580</color>
+
     <string name="widget_today_title">Today</string>
+    <string name="widget_week_title">Week</string>
+    <string name="widget_no_goals">No weekly goals yet. Tap + to add one.</string>
+    <string name="widget_all_goals_done">All weekly goals done! 🎉</string>
     <string name="widget_next_up">Next up</string>
     <string name="widget_all_done">All done for today 🎉</string>
     <string name="widget_no_tasks">Nothing on your list. Tap to add.</string>

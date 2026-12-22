@@ -78,3 +78,47 @@ it("labels repeats", () => {
   expect(repeatLabel([1, 2, 3, 4, 5])).toBe("Weekdays");
   expect(repeatLabel([5, 1, 0])).toBe("Mon, Fri, Sun");
 });
+
+import { Goal, goalCarriedWeeks, isGoalDone, weekOf, weekSummary, weekView, weeklyNudge } from "./logic";
+
+let gn = 0;
+const goal = (p: Partial<Goal>): Goal => ({
+  id: "g" + ++gn, title: "goal" + gn, target: 1, weekStart: "2026-12-21", repeat: false,
+  count: 0, doneWeek: null, counts: {}, order: gn, createdAt: gn, ...p,
+});
+
+describe("weekly goals", () => {
+  it("finds the Monday of a week", () => {
+    expect(weekOf("2026-12-21")).toBe("2026-12-21"); // Monday
+    expect(weekOf("2026-12-27")).toBe("2026-12-21"); // Sunday
+    expect(weekOf("2026-12-28")).toBe("2026-12-28");
+    expect(weekOf("2027-01-01")).toBe("2026-12-28"); // across the new year
+  });
+  it("counts progress toward a target", () => {
+    const g = goal({ target: 3, count: 2 });
+    expect(isGoalDone(g, "2026-12-21")).toBe(false);
+    expect(weekView([g], "2026-12-21")).toMatchObject({ total: 1, doneCount: 0 });
+    const done = goal({ target: 3, count: 3, doneWeek: "2026-12-21" });
+    expect(weekView([done], "2026-12-21").doneCount).toBe(1);
+  });
+  it("carries unfinished one-off goals to the next week, and drops finished ones", () => {
+    const open = goal({ weekStart: "2026-12-14" });
+    const finished = goal({ weekStart: "2026-12-14", count: 1, doneWeek: "2026-12-14" });
+    const v = weekView([open, finished], "2026-12-21");
+    expect(v.active.map((g) => g.id)).toEqual([open.id]);
+    expect(goalCarriedWeeks(open, "2026-12-21")).toBe(1);
+  });
+  it("keeps repeating goals' progress per week", () => {
+    const g = goal({ repeat: true, target: 2, weekStart: "2026-12-14", counts: { "2026-12-14": 2 } });
+    expect(isGoalDone(g, "2026-12-14")).toBe(true);
+    expect(isGoalDone(g, "2026-12-21")).toBe(false);
+    expect(weekSummary([g], "2026-12-14").done).toHaveLength(1);
+  });
+  it("nudges on Sunday at 6 PM only when goals are left", () => {
+    const s = { ...DEFAULT_SETTINGS };
+    const n = weeklyNudge([goal({})], s, new Date(2026, 11, 22, 10));
+    expect(n && [n.at.getDay(), n.at.getHours(), n.at.getDate()]).toEqual([0, 18, 27]);
+    expect(weeklyNudge([goal({ count: 1, doneWeek: "2026-12-21" })], s, new Date(2026, 11, 22, 10))).toBeNull();
+    expect(weeklyNudge([goal({})], { ...s, weeklyNudge: false }, new Date(2026, 11, 22, 10))).toBeNull();
+  });
+});

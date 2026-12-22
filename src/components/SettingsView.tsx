@@ -6,6 +6,7 @@ import { saveSettings } from "../store";
 import { exactAlarmState, isAndroid, isDesktop, permissionState, requestExactAlarms, requestPermission, testNotification } from "../reminders";
 import { Theme, getTheme, setTheme } from "../theme";
 import { playTick, setSoundOn, soundOn } from "../sound";
+import { quoteOn, setQuoteOn } from "../quotes";
 
 const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
 
@@ -15,6 +16,7 @@ export function SettingsView({ uid, user, settings, tasks }: { uid: string; user
   const [startAtLogin, setStartAtLogin] = useState<boolean | null>(null);
   const [exact, setExact] = useState("granted");
   const [sound, setSound] = useState(soundOn());
+  const [quotes, setQuotes] = useState(quoteOn());
   const paused = settings.pausedUntil > Date.now();
 
   useEffect(() => {
@@ -31,6 +33,11 @@ export function SettingsView({ uid, user, settings, tasks }: { uid: string; user
           <span>Hourly reminders for unfinished tasks</span>
           <input type="checkbox" className="switch" checked={settings.remindersOn}
             onChange={(e) => saveSettings(uid, { remindersOn: e.target.checked })} />
+        </label>
+        <label className="row">
+          <span>Sunday 6 PM reminder if weekly goals are left</span>
+          <input type="checkbox" className="switch" checked={settings.weeklyNudge}
+            onChange={(e) => saveSettings(uid, { weeklyNudge: e.target.checked })} />
         </label>
         <div className="row">
           <span>Quiet hours</span>
@@ -86,6 +93,11 @@ export function SettingsView({ uid, user, settings, tasks }: { uid: string; user
 
       <h2>Appearance & sound</h2>
       <div className="card-group">
+        <label className="row">
+          <span>Show motivational quotes (app and widgets)</span>
+          <input type="checkbox" className="switch" checked={quotes}
+            onChange={(e) => { setQuoteOn(e.target.checked); setQuotes(e.target.checked); }} />
+        </label>
         <label className="row">
           <span>Sound when I tick off a task</span>
           <input type="checkbox" className="switch" checked={sound}

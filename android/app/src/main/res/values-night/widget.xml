@@ -9,4 +9,6 @@
     <color name="widget_on_accent">#012B36</color>
     <color name="widget_star">#F5C04A</color>
     <color name="widget_streak">#F0A050</color>
+    <color name="widget_tab_bg">#0F3640</color>
+    <color name="widget_quote">#8FC9D3</color>
 </resources>

@@ -9,7 +9,8 @@
     <TextView android:id="@+id/item_title" android:layout_width="0dp" android:layout_weight="1"
         android:layout_height="40dp" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end"
         android:textColor="@color/widget_text" android:textSize="14sp" />
+    <TextView android:id="@+id/item_count" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:paddingStart="6dp" android:textColor="@color/widget_muted" android:textSize="13sp" android:visibility="gone" />
     <TextView android:id="@+id/item_star" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:paddingStart="6dp" android:paddingEnd="44dp" android:text="★"
-        android:textColor="@color/widget_star" android:textSize="16sp" />
+        android:paddingStart="6dp" android:text="★" android:textColor="@color/widget_star" android:textSize="16sp" />
 </LinearLayout>

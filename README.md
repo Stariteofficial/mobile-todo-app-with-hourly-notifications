@@ -2,7 +2,7 @@
 
 A daily todo list for your Android phone and Windows PC, synced between them, with hourly reminders for unfinished tasks.
 
-**Features:** Android home-screen widgets (a 4×2 list and a 2×2 "next up"), a sound when you tick off a task, hourly reminders with quiet hours and snooze, "Done" and "Snooze 1h" buttons on Android notifications, starred tasks, repeating tasks (every day, weekdays or chosen days), unfinished tasks carry over to the next day, drag to reorder, a progress bar for today, streaks, history, dark mode, works offline.
+**Features:** weekly goals on their own Week tab (one-off or "3 times this week", optionally repeating), motivational quotes, Android home-screen widgets (a 4×2 list that switches between Today and Week, and a 2×2 "next up"), a sound when you tick off a task, hourly reminders with quiet hours and snooze, "Done" and "Snooze 1h" buttons on Android notifications, starred tasks, repeating tasks (every day, weekdays or chosen days), unfinished tasks carry over to the next day, drag to reorder, a progress bar for today, streaks, history, dark mode, works offline.
 
 ## One-time setup
 
@@ -46,8 +46,8 @@ Create an account on one device and sign in with the same email and password on 
 
 Long-press your home screen → **Widgets** → **LumiTrack**, and drag one out:
 
-- **Today** (4×2, resizable): progress, streak and your unfinished tasks, starred first. Tap a circle to tick a task off (the app opens for a moment to save and sync it), tap **+** to add a task.
-- **Next up** (2×2): a progress ring, your next task and your streak.
+- **Today / Week** (4×2, resizable): tap **Today** or **Week** in its header to choose what it shows. Each widget remembers its choice, so you can place one of each. Today shows 🔥 progress, your 🏆 streak and unfinished tasks; Week shows your weekly goals. Tap a circle to tick a task off or add +1 to a goal (the app opens for a moment to save and sync it); tap **+** to add a task or goal. A motivational quote at the bottom changes every hour.
+- **Next up** (2×2): a 🔥 progress ring, your next task, your 🏆 streak and a short quote.
 
 The widgets update whenever the app changes your list. Changes made on your PC show up after you next open the app on your phone.
 

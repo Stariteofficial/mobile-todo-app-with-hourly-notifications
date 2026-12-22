@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { DayStat, Task, addDays, completedOn, parseDay } from "../logic";
+import { DayStat, Goal, Task, addDays, completedOn, parseDay, weekLabel, weekOf, weekSummary } from "../logic";
 
 interface Props {
   tasks: Task[];
+  goals: Goal[];
   stats: Record<string, DayStat>;
   today: string;
   streak: { current: number; best: number };
 }
 
-export function HistoryView({ tasks, stats, today, streak }: Props) {
+export function HistoryView({ tasks, goals, stats, today, streak }: Props) {
   const [range, setRange] = useState<7 | 30>(7);
   const days = Array.from({ length: range }, (_, i) => addDays(today, -i));
   const totalDone = days.reduce((n, d) => n + completedOn(tasks, d).length, 0);
@@ -17,7 +18,7 @@ export function HistoryView({ tasks, stats, today, streak }: Props) {
   return (
     <div className="history">
       <div className="stat-cards">
-        <div className="stat"><div className="num">🔥 {streak.current}</div><div className="label">day streak</div></div>
+        <div className="stat"><div className="num">🏆 {streak.current}</div><div className="label">day streak</div></div>
         <div className="stat"><div className="num">{streak.best}</div><div className="label">best streak</div></div>
         <div className="stat"><div className="num">{totalDone}</div><div className="label">done, last {range} days</div></div>
       </div>
@@ -42,6 +43,9 @@ export function HistoryView({ tasks, stats, today, streak }: Props) {
       </div>
       <p className="muted small center">{perfect} of {range} days fully done</p>
 
+      <WeeklyHistory goals={goals} today={today} />
+
+      <h3 className="history-h">Daily tasks</h3>
       <ul className="days">
         {days.map((d) => {
           const done = completedOn(tasks, d);
@@ -65,5 +69,33 @@ export function HistoryView({ tasks, stats, today, streak }: Props) {
         })}
       </ul>
     </div>
+  );
+}
+
+function WeeklyHistory({ goals, today }: { goals: Goal[]; today: string }) {
+  const thisWeek = weekOf(today);
+  const weeks = Array.from({ length: 8 }, (_, i) => addDays(thisWeek, -7 * i))
+    .map((w) => ({ w, ...weekSummary(goals, w) }))
+    .filter((x) => x.total > 0);
+  if (!weeks.length) return null;
+  return (
+    <>
+      <h3 className="history-h">Weekly goals</h3>
+      <ul className="days">
+        {weeks.map(({ w, total, done }) => (
+          <li key={w}>
+            <div className="day-head">
+              <span>{w === thisWeek ? "This week" : w === addDays(thisWeek, -7) ? "Last week" : weekLabel(w)}</span>
+              <span className={`pill ${done.length >= total ? "good" : ""}`}>{done.length}/{total}</span>
+            </div>
+            {done.length > 0 ? (
+              <ul className="done-items">{done.map((g) => <li key={g.id}>✓ {g.title}{g.target > 1 ? ` (${g.target}×)` : ""}</li>)}</ul>
+            ) : (
+              <div className="muted small">No goals finished</div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

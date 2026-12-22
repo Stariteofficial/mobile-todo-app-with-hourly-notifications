@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { User, onAuthStateChanged } from "firebase/auth";
 import {
-  arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, updateDoc, writeBatch,
+  FieldPath, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, increment, onSnapshot, setDoc, updateDoc, writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
-import { DEFAULT_SETTINGS, DayStat, Settings, Task, dayKey, isRepeating } from "./logic";
+import { DEFAULT_SETTINGS, DayStat, Goal, Settings, Task, dayKey, goalProgress, isRepeating } from "./logic";
 
 const tasksCol = (uid: string) => collection(db, "users", uid, "tasks");
 const taskDoc = (uid: string, id: string) => doc(db, "users", uid, "tasks", id);
 const settingsDoc = (uid: string) => doc(db, "users", uid, "meta", "settings");
 const dayDoc = (uid: string, day: string) => doc(db, "users", uid, "days", day);
+const goalsCol = (uid: string) => collection(db, "users", uid, "goals");
+const goalDoc = (uid: string, id: string) => doc(db, "users", uid, "goals", id);
 
 export function useUser(): User | null | undefined {
   const [user, setUser] = useState<User | null | undefined>(undefined);
@@ -34,6 +36,7 @@ export function useToday(): string {
 
 export interface Data {
   tasks: Task[];
+  goals: Goal[];
   settings: Settings;
   stats: Record<string, DayStat>;
   /** True once the task list is trustworthy (loaded from the server, or a non-empty cache). */
@@ -45,6 +48,7 @@ export function useData(uid: string): Data {
   const [loaded, setLoaded] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [stats, setStats] = useState<Record<string, DayStat>>({});
+  const [goals, setGoals] = useState<Goal[]>([]);
 
   useEffect(() => {
     const u1 = onSnapshot(tasksCol(uid), { includeMetadataChanges: true }, (snap) => {
@@ -59,14 +63,18 @@ export function useData(uid: string): Data {
       snap.docs.forEach((d) => (out[d.id] = { ...(d.data() as DayStat), date: d.id }));
       setStats(out);
     });
+    const u4 = onSnapshot(goalsCol(uid), (snap) =>
+      setGoals(snap.docs.map((d) => withGoalDefaults(d.data(), d.id))),
+    );
     return () => {
       u1();
       u2();
       u3();
+      u4();
     };
   }, [uid]);
 
-  return { tasks, settings, stats, loaded };
+  return { tasks, goals, settings, stats, loaded };
 }
 
 // Writes are not awaited by the UI: Firestore applies them to the local cache
@@ -115,4 +123,43 @@ export function saveSettings(uid: string, patch: Partial<Settings>) {
 
 export function saveDayStat(uid: string, s: DayStat) {
   return setDoc(dayDoc(uid, s.date), { total: s.total, done: s.done });
+}
+
+// ---------- Weekly goals ----------
+
+function withGoalDefaults(data: Record<string, unknown>, id: string): Goal {
+  const defaults = { counts: {}, count: 0, doneWeek: null };
+  return { ...defaults, ...(data as Partial<Goal>), id } as Goal;
+}
+
+export function addGoal(uid: string, p: { title: string; target: number; repeat: boolean; weekStart: string }, order: number) {
+  const g: Omit<Goal, "id"> = {
+    title: p.title, target: p.target, repeat: p.repeat, weekStart: p.weekStart,
+    count: 0, doneWeek: null, counts: {}, order, createdAt: Date.now(),
+  };
+  return setDoc(doc(goalsCol(uid)), g);
+}
+
+/** Add (+1) or remove (-1) one unit of progress for this week. */
+export function stepGoal(uid: string, g: Goal, week: string, by: 1 | -1) {
+  const next = goalProgress(g, week) + by;
+  if (next < 0) return Promise.resolve();
+  if (g.repeat) return updateDoc(goalDoc(uid, g.id), new FieldPath("counts", week), increment(by));
+  return updateDoc(goalDoc(uid, g.id), { count: increment(by), doneWeek: next >= g.target ? week : null });
+}
+
+/** +1 by id (used by the widget's tap, before the list has loaded). */
+export async function stepGoalById(uid: string, id: string, week: string) {
+  const snap = await getDoc(goalDoc(uid, id));
+  if (!snap.exists()) return;
+  const g = withGoalDefaults(snap.data(), id);
+  if (goalProgress(g, week) < g.target) await stepGoal(uid, g, week, 1);
+}
+
+export function updateGoal(uid: string, id: string, patch: Partial<Omit<Goal, "id">>) {
+  return updateDoc(goalDoc(uid, id), patch);
+}
+
+export function deleteGoal(uid: string, id: string) {
+  return deleteDoc(goalDoc(uid, id));
 }

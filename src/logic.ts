@@ -24,6 +24,8 @@ export interface Settings {
   quietEnd: number;
   /** ms timestamp: no reminders before this (the "Snooze 1h" button). */
   pausedUntil: number;
+  /** Sunday 6 PM reminder when weekly goals are left. */
+  weeklyNudge: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quietStart: 22,
   quietEnd: 8,
   pausedUntil: 0,
+  weeklyNudge: true,
 };
 
 export interface DayStat {
@@ -204,4 +207,93 @@ export function repeatLabel(days: number[] | null): string {
   if (s === "1,2,3,4,5") return "Weekdays";
   if (s === "0,6") return "Weekends";
   return [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => WEEKDAYS[d]).join(", ");
+}
+
+// ---------- Weekly goals ----------
+
+export interface Goal {
+  id: string;
+  title: string;
+  /** How many times this week (1 = a one-off "do it" goal). */
+  target: number;
+  /** Monday (YYYY-MM-DD) of the first week the goal is for. */
+  weekStart: string;
+  /** Repeats every week (progress is kept per week in `counts`). */
+  repeat: boolean;
+  /** One-off goals: progress, and the week it was completed in. */
+  count: number;
+  doneWeek: string | null;
+  /** Repeating goals: progress per week. */
+  counts: Record<string, number>;
+  order: number;
+  createdAt: number;
+}
+
+/** Monday of the week containing this day. */
+export function weekOf(day: string): string {
+  const d = parseDay(day);
+  return addDays(day, -((d.getDay() + 6) % 7));
+}
+
+export function goalProgress(g: Goal, week: string): number {
+  return g.repeat ? g.counts?.[week] ?? 0 : g.count;
+}
+
+export function isGoalDone(g: Goal, week: string): boolean {
+  return g.repeat ? goalProgress(g, week) >= g.target : g.doneWeek === week || (g.doneWeek === null && g.count >= g.target);
+}
+
+/** Is the goal on this week's list? Unfinished one-off goals carry over to later weeks. */
+export function isGoalInWeek(g: Goal, week: string): boolean {
+  if (g.weekStart > week) return false;
+  if (g.repeat) return true;
+  return g.doneWeek === null || g.doneWeek === week;
+}
+
+/** Weeks a one-off goal has been carried over (0 if it isn't). */
+export function goalCarriedWeeks(g: Goal, week: string): number {
+  if (g.repeat || g.doneWeek) return 0;
+  return Math.max(0, Math.round(daysBetween(g.weekStart, week) / 7));
+}
+
+export function sortGoals(goals: Goal[]): Goal[] {
+  return [...goals].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+}
+
+export interface WeekView {
+  active: Goal[];
+  done: Goal[];
+  total: number;
+  doneCount: number;
+}
+
+export function weekView(goals: Goal[], week: string): WeekView {
+  const on = sortGoals(goals.filter((g) => isGoalInWeek(g, week)));
+  const done = on.filter((g) => isGoalDone(g, week));
+  return { active: on.filter((g) => !isGoalDone(g, week)), done, total: on.length, doneCount: done.length };
+}
+
+/** For History: what each past week looked like. One-off goals count in every week they were open. */
+export function weekSummary(goals: Goal[], week: string): { total: number; done: Goal[] } {
+  const on = goals.filter((g) =>
+    g.weekStart <= week && (g.repeat || g.doneWeek === null || g.doneWeek >= week));
+  return { total: on.length, done: sortGoals(on.filter((g) => (g.repeat ? (g.counts?.[week] ?? 0) >= g.target : g.doneWeek === week))) };
+}
+
+export function weekLabel(week: string): string {
+  const a = parseDay(week), b = parseDay(addDays(week, 6));
+  const f = (d: Date, withMonth: boolean) => d.toLocaleDateString(undefined, withMonth ? { month: "short", day: "numeric" } : { day: "numeric" });
+  return `${f(a, true)} – ${f(b, a.getMonth() !== b.getMonth())}`;
+}
+
+/** Next Sunday 6 PM nudge for unfinished weekly goals (null if none due). */
+export function weeklyNudge(goals: Goal[], s: Settings, now: Date): { at: Date; left: number } | null {
+  if (!s.remindersOn || !s.weeklyNudge) return null;
+  const at = new Date(now);
+  at.setHours(18, 0, 0, 0);
+  at.setDate(at.getDate() + ((7 - at.getDay()) % 7)); // this or next Sunday
+  if (at <= now) at.setDate(at.getDate() + 7);
+  const week = weekOf(dayKey(at));
+  const left = weekView(goals, week).active.length;
+  return left > 0 ? { at, left } : null;
 }
