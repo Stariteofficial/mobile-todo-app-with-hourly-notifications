@@ -73,6 +73,25 @@ Leaders invited with the one-time leader link don't need approval.
   their list; the person keeps their own data.
 - **New office:** Mr. Alalade adds "Office 3", which gets its own links and leader title.
 
+## Protecting leader roles
+
+- **Enforced by Firebase, not just the app.** The team record stores Mr. Alalade's account ID as the overall
+  team leader. Firebase security rules allow **only that account** to change leader titles and team settings,
+  make or remove office team leaders, move members between offices, and hand over the overall leader role.
+  A modified app can't get around this.
+- **Office team leaders** can approve and remove members of **their own office only**.
+- **Members** can't change their own role or approve themselves.
+- **Copycat teams** are separate and empty: anyone can create a team with the same name, but it has no access to
+  this team's members or data. People join only through links shared by Mr. Alalade or the office team leaders.
+- **Role badges:** a **👑 Overall Team Leader** badge appears only on the real overall leader's account, and
+  **⭐ Office 1 Team Leader** / **⭐ Office 2 Team Leader** badges only on the real office leaders. Badges come from
+  the account's role, never from its name.
+- **Names are free:** members can use any display name. Leaders cross-check, and the badges show who really
+  holds each role.
+- **Handing over** the overall leader role requires re-entering the password.
+- **Account safety:** the overall leader should use a strong, unique password and keep his email secure (password
+  resets go there). Later, with the paid Firebase plan: two-step sign-in (SMS code) for leader accounts.
+
 ## Visibility
 
 - Leaders see **everything** the member sees: personal tasks, assigned tasks, weekly goals, check-ins and history.
