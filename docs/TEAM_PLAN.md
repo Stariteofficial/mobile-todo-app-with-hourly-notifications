@@ -29,6 +29,50 @@ Submitting the day's list should take **less than two minutes a day**.
 - Firebase security rules enforce who can see what, so a modified app can't read other people's data.
 - Mr. Alalade's existing personal account and tasks carry over unchanged.
 
+## Onboarding
+
+**1. Creating the team (once).** Mr. Alalade (the owner of the current LumiTrack account) goes to
+**Settings → Team → Create team**, enters "Luminary Team", and the app creates Office 1 and Office 2.
+He becomes the overall team leader. His existing tasks and history stay as they are.
+
+**2. Adding office team leaders**, in either of two ways:
+
+- **Invite as leader:** **Office 1 → Invite team leader** creates a private link that works **once** and expires
+  after 7 days. The person joins directly as Office 1 Team Leader.
+- **Promote a member:** **Office 1 → Members → [name] → Make Office 1 Team Leader**. This is also how leaders
+  are changed later.
+
+**3. Member links.** Each office has a reusable **member link** that can be posted in its WhatsApp group, plus
+a short **invite code** as a backup (for example `OF1-K7P4`).
+
+- WhatsApp doesn't make app-only links (`lumitrack://…`) clickable, so the link points to a small free web page
+  on Firebase Hosting (for example `lumitrack-….web.app/join/OF1-K7P4`) with two buttons:
+  **Install LumiTrack** (downloads the app) and **Open in LumiTrack** (opens the join screen).
+- Leaders can **reset** an office's link at any time, which stops the old one working.
+
+**4. A new member's journey** (aim: under 3 minutes):
+
+1. Tap the link in the WhatsApp group.
+2. First time only: install the app (Android asks once to allow installing from this source, until there's a
+   Play Store listing).
+3. Create an account: name, email and password.
+4. See the join notice (above) and tap **Join team**.
+5. Pick a free day (Saturday, Sunday or none) and a reminder time.
+6. Wait for approval, then land on **Today** with a tip: "Add your tasks, then tap Post today's list by 12 PM."
+
+**5. Approval.** Every new member must be approved before joining, by **Mr. Alalade or their office's team
+leader**:
+> "Ada Bello wants to join Office 1. **Approve** / **Decline**"
+
+Leaders invited with the one-time leader link don't need approval.
+
+**6. Later changes.**
+
+- **Moving offices:** Mr. Alalade moves a member to another office; their history moves with them.
+- **Leaving:** a leader removes the member, or the member taps **Leave team** in Settings. Leaders lose access to
+  their list; the person keeps their own data.
+- **New office:** Mr. Alalade adds "Office 3", which gets its own links and leader title.
+
 ## Visibility
 
 - Leaders see **everything** the member sees: personal tasks, assigned tasks, weekly goals, check-ins and history.
@@ -130,7 +174,8 @@ Two moments each day, like the paper routine:
 ## Phases
 
 1. **Foundation:** the team, offices and roles with editable display titles (Mr. Joseph Alalade, Office 1 and
-   Office 2 Team Leader); invite links with the join notice; member names and free-day setting; the rules for who
+   Office 2 Team Leader); onboarding (one-time leader links, office member links and codes, the join web page,
+   the join notice, approval); member names and free-day setting; the rules for who
    sees what; Mr. Alalade's existing account carries over.
 2. **Check-in/check-out + leader dashboard + assigned tasks:** the Post today's list button, automatic
    check-out and the 11 AM reminder; the office dashboards with each member's status, progress and streak;
