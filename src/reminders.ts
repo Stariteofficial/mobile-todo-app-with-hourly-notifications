@@ -132,6 +132,33 @@ function nudgeText(left: number) {
   };
 }
 
+// Rebuilds run one at a time, and only for the newest list: if the list changes while a rebuild is
+// running, the next one starts after it finishes. Otherwise an older rebuild could finish last and
+// leave reminders with an out-of-date count.
+type ReminderInput = { tasks: Task[]; settings: Settings; goals: Goal[] };
+let nextInput: ReminderInput | null = null;
+let rebuilding = false;
+
+async function queueAndroid(input: ReminderInput) {
+  nextInput = input;
+  if (rebuilding) return;
+  rebuilding = true;
+  try {
+    while (nextInput) {
+      const { tasks, settings, goals } = nextInput;
+      nextInput = null;
+      try {
+        await scheduleAndroid(tasks, settings, goals);
+      } catch (e) {
+        lastScheduleKey = ""; // try again on the next change
+        console.error("schedule failed", e);
+      }
+    }
+  } finally {
+    rebuilding = false;
+  }
+}
+
 // Desktop / browser: check every 20s whether a new hour has started.
 let latest: { tasks: Task[]; settings: Settings; goals: Goal[] } | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -162,7 +189,7 @@ function showNow({ title, body }: { title: string; body: string }, tag = "hourly
 /** Call whenever tasks or settings change. */
 export function updateReminders(tasks: Task[], settings: Settings, goals: Goal[] = []) {
   if (isAndroid) {
-    scheduleAndroid(tasks, settings, goals).catch((e) => console.error("schedule failed", e));
+    queueAndroid({ tasks, settings, goals });
     return;
   }
   latest = { tasks, settings, goals };
