@@ -149,6 +149,30 @@ Two moments each day, like the paper routine:
 - They show on the leader dashboard, in history, in the 🎯 badge and in the leaderboard.
 - Leaders see a member's weekly goals in full, the same as their daily tasks.
 
+## WhatsApp follow-up after 3 missed check-ins (free)
+
+- Members can add their **WhatsApp number** in Settings. Only their leaders (Mr. Alalade and their office team
+  leader) can see it.
+- The leader dashboard flags anyone with **3 or more missed check-ins in a row**:
+  "⚠️ Ada Bello: no check-in for 3 days".
+  - Counts: working days with no check-in.
+  - Doesn't count: the member's free day, or a day covered by their streak freeze.
+- Next to them is a **💬 WhatsApp** button. It opens a WhatsApp chat with that member (a `wa.me` link) with the
+  message below already typed in. The leader can edit it, then just taps Send.
+- No Meta setup, paid plan or message charges. If a member hasn't added a number, the button is greyed out with
+  "No WhatsApp number added".
+- **Later**, with the paid Firebase plan and Meta's WhatsApp Business Platform, the same numbers could be used
+  to send this automatically (members tick a consent box when adding their number).
+
+**Pre-filled message** (the first name and number of days are filled in automatically):
+
+> Hi Ada, hope you're doing well 😊
+>
+> I noticed you haven't checked in on LumiTrack for the last 3 days. Is everything okay?
+>
+> If something's getting in the way, just let me know and we'll sort it out. Otherwise, post today's list
+> when you get a chance. You've got this 💪
+
 ## Badges
 
 | Badge | Earned when |
