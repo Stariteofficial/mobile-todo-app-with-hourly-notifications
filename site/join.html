@@ -16,10 +16,11 @@
 
   <div class="card step">
     <div class="num">1</div>
-    <div>
+    <div style="flex: 1">
       <h2>Install the app</h2>
       <p class="small muted">Already installed? Go to step 2.</p>
-      <a class="btn" href="/LumiTrack.apk" download>Download for Android</a>
+      <a class="btn" href="https://github.com/Stariteofficial/lumitrack-downloads/releases/latest/download/LumiTrack.apk">Download for Android</a>
+      <p class="small muted">On a computer? <a href="/">Get LumiTrack for Windows or Mac</a>.</p>
       <p class="small muted">Open the downloaded file and tap <b>Install</b>. If your phone asks, allow installing apps from your browser. Then open LumiTrack and create your account.</p>
     </div>
   </div>
@@ -45,7 +46,7 @@
   const open = document.getElementById("open");
   const app = `lumitrack://join?code=${encodeURIComponent(code)}`;
   // On Android, an intent link opens the app, or the download if it isn't installed.
-  const fallback = encodeURIComponent(location.origin + "/LumiTrack.apk");
+  const fallback = encodeURIComponent("https://github.com/Stariteofficial/lumitrack-downloads/releases/latest/download/LumiTrack.apk");
   open.href = /Android/i.test(navigator.userAgent)
     ? `intent://join?code=${encodeURIComponent(code)}#Intent;scheme=lumitrack;package=com.dailytodo.app;S.browser_fallback_url=${fallback};end`
     : app;

@@ -84,13 +84,19 @@ A team has an overall team leader (👑), offices with their own team leaders (�
 - **Create a team:** Settings → Team → Create a team. You become the overall team leader, and a **Team** tab appears.
 - **Invite members:** Team tab → Invite to Office N → **Share on WhatsApp**. New members enter the code in Settings → Team → Join a team, then wait for approval by their office's team leader or the overall team leader.
 - **Office team leaders:** Team tab → **Invite team leader** makes a one-time code (valid 7 days), or open a member and tap **Make Office N Team Leader**.
-- **Download and join page:** `https://<project-id>.web.app` offers the Android app, and invite links
-  (`…/join/CODE`) open LumiTrack's join screen. The build puts the newest APK there and publishes
-  `firestore.rules` automatically, once this one-time setup is done:
+- **Download and join page:** `https://<project-id>.web.app` offers the apps, and invite links
+  (`…/join/CODE`) open LumiTrack's join screen. The app files themselves are in the public
+  `lumitrack-downloads` repository (Firebase's free plan doesn't allow app files on websites); this code
+  repository stays private. The build updates both and publishes `firestore.rules`, once this one-time
+  setup is done:
   1. Firebase console → **Build → Hosting → Get started**, and click through to the end (nothing to install).
   2. Gear icon → **Project settings → Service accounts → Generate new private key**. A `.json` file downloads.
   3. GitHub repository → **Settings → Secrets and variables → Actions → New repository secret**. Name:
      `FIREBASE_SERVICE_ACCOUNT`; value: the whole contents of the `.json` file. Then delete the file.
+  4. Create a public repository named `lumitrack-downloads` under the same account.
+  5. GitHub → your picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
+     Generate new token**: repository access **Only select repositories → lumitrack-downloads**; permissions
+     **Contents: Read and write**. Save it as the secret `DOWNLOADS_TOKEN` in this repository.
 - Who can do what is enforced by [`firestore.rules`](firestore.rules), not only by the app. To test the rules (needs Java):
 
   ```bash

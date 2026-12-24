@@ -65,24 +65,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: "release/*.dmg" }
 
-  # Puts the download and join pages (site/) and the newest APK on Firebase Hosting, and publishes
+  # Puts the download and join pages (site/) on Firebase Hosting, and publishes
   # firestore.rules. Runs only once the FIREBASE_SERVICE_ACCOUNT secret is set (see the README).
   website:
     needs: [android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: android, path: apk }
       - name: Deploy to Firebase Hosting
         env: { SA: "${{ secrets.FIREBASE_SERVICE_ACCOUNT }}" }
         run: |
           if [ -z "$SA" ]; then echo "FIREBASE_SERVICE_ACCOUNT isn't set; skipping the website."; exit 0; fi
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          cp apk/*.apk site/LumiTrack.apk
-          size=$(( ($(stat -c %s site/LumiTrack.apk) + 524288) / 1048576 ))
-          echo "{\"version\":\"${VERSION_NAME}\",\"sizeMb\":${size}}" > site/version.json
+          echo "{\"version\":\"${VERSION_NAME}\"}" > site/version.json
           gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet
           ACCESS_TOKEN=$(gcloud auth print-access-token) PROJECT_ID=$(jq -r .projects.default .firebaserc) node scripts/deploy-site.mjs
           rm -f "$RUNNER_TEMP/sa.json"
@@ -100,3 +96,18 @@ jobs:
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "LumiTrack ${VERSION_NAME}" \
             --notes "Android: download the .apk on your phone and open it. Windows: run the .exe installer. Mac: open the .dmg and drag LumiTrack to Applications (see the README for the one-time approval)."
+      # Public copies for team members, in the separate public downloads repository (no code there).
+      # Fixed file names, so .../releases/latest/download/LumiTrack.apk always gets the newest.
+      - name: Publish to the public downloads repository
+        env: { GH_TOKEN: "${{ secrets.DOWNLOADS_TOKEN }}", REPO: "${{ github.repository_owner }}/lumitrack-downloads" }
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "DOWNLOADS_TOKEN isn't set; skipping the public downloads."; exit 0; fi
+          mkdir pub
+          cp *.apk pub/LumiTrack.apk; cp *.exe pub/LumiTrack-Setup.exe; cp *.dmg pub/LumiTrack-mac.dmg
+          # A release needs a commit: give an empty repository its first file.
+          if ! gh api "repos/$REPO/commits?per_page=1" >/dev/null 2>&1; then
+            printf '# LumiTrack downloads\n\nGet LumiTrack from the download page: https://daily-todo-5ec5d.web.app\n' | base64 -w0 > readme.b64
+            gh api -X PUT "repos/$REPO/contents/README.md" -f message="Add README" -f content="$(cat readme.b64)"
+          fi
+          gh release create "v${VERSION_NAME}" pub/* --repo "$REPO" --title "LumiTrack ${VERSION_NAME}" --latest \
+            --notes "Download page: https://daily-todo-5ec5d.web.app"

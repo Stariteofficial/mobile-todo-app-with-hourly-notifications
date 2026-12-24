@@ -10,6 +10,5 @@ release/
 .env
 .env.*
 
-# Downloads copied into the web page at deploy time
-site/LumiTrack.apk
+# Written into the web page at deploy time
 site/version.json
