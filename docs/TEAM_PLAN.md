@@ -177,7 +177,7 @@ Two moments each day, like the paper routine:
 
 - On the **Week** tab, a switch at the top: **This week | 12 weeks**.
 - A 12-week cycle starts on a Monday. The screen shows "Week 6 of 12", the dates, and how much of the time has passed.
-- **At most 3 goals** per cycle. Each has a title and an optional "why".
+- **At most 5 goals** per cycle. Each has a title and an optional "why".
 - **Progress**, measured one of two ways (the member picks):
   - **By number:** a target (for example 20 clients); the member taps to update where they are. 9 of 20 = 45%.
   - **By steps:** the percentage of the goal's steps ticked. 3 of 5 = 60%.
