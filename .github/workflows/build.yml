@@ -83,7 +83,8 @@ jobs:
           cp apk/*.apk site/LumiTrack.apk
           size=$(( ($(stat -c %s site/LumiTrack.apk) + 524288) / 1048576 ))
           echo "{\"version\":\"${VERSION_NAME}\",\"sizeMb\":${size}}" > site/version.json
-          npx -y firebase-tools@latest deploy --only hosting,firestore:rules --non-interactive --project "$(jq -r .projects.default .firebaserc)"
+          gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet
+          ACCESS_TOKEN=$(gcloud auth print-access-token) PROJECT_ID=$(jq -r .projects.default .firebaserc) node scripts/deploy-site.mjs
           rm -f "$RUNNER_TEMP/sa.json"
 
   release:
