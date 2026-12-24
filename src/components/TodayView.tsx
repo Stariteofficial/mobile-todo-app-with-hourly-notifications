@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, ReactNode, useState } from "react";
 import {
   DndContext, DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, closestCenter, useSensor, useSensors,
 } from "@dnd-kit/core";
@@ -22,9 +22,11 @@ interface Props {
   loaded: boolean;
   /** Team members: today's check-in, and the deadline ("12:00"). */
   checkIn?: { stat: DayStat | undefined; deadline: string; freeDay: boolean } | null;
+  /** Team cards (birthdays, announcements, coming up) shown at the top. */
+  top?: ReactNode;
 }
 
-export function TodayView({ uid, tasks, view, today, settings, loaded, checkIn }: Props) {
+export function TodayView({ uid, tasks, view, today, settings, loaded, checkIn, top }: Props) {
   const [showDone, setShowDone] = useState(true);
   const [showOther, setShowOther] = useState(false);
   const otherRepeats = tasks.filter((t) => isRepeating(t) && !isOnDay(t, today));
@@ -33,6 +35,7 @@ export function TodayView({ uid, tasks, view, today, settings, loaded, checkIn }
 
   return (
     <div className="today">
+      {top}
       {checkIn && loaded && <CheckInCard uid={uid} today={today} total={view.total} {...checkIn} />}
 
       <AddTask uid={uid} today={today} nextOrder={Math.max(0, ...tasks.map((t) => t.order)) + 1} />

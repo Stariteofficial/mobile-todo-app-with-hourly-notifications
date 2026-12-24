@@ -278,3 +278,82 @@ describe("dashboard status and assignments", () => {
     await assertSucceeds(deleteDoc(doc(db(OWNER), "teams", T, "assignments", "a1")));
   });
 });
+
+describe("announcements and events", () => {
+  const post = (by: string, officeId: string | null, extra: object = {}) =>
+    ({ title: "Team meeting", body: "Friday at 3", officeId, by, fromLabel: "Mr. Joseph Alalade", ...extra });
+  const ev = (by: string, officeId: string | null) => post(by, officeId, { day: "2026-03-14", time: "15:00" });
+  it("the owner posts to everyone or an office; office leaders only to their own office; members can't post", async () => {
+    await assertSucceeds(setDoc(doc(db(OWNER), "teams", T, "announcements", "a1"), post(OWNER, null)));
+    await assertSucceeds(setDoc(doc(db(OWNER), "teams", T, "announcements", "a2"), post(OWNER, O2)));
+    await assertSucceeds(setDoc(doc(db(L1), "teams", T, "announcements", "a3"), post(L1, O1)));
+    await assertFails(setDoc(doc(db(L1), "teams", T, "announcements", "a4"), post(L1, null)));
+    await assertFails(setDoc(doc(db(L1), "teams", T, "announcements", "a5"), post(L1, O2)));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "announcements", "a6"), post(ADA, O1)));
+    await assertFails(setDoc(doc(db(L1), "teams", T, "announcements", "a7"), post(OWNER, O1)));
+    await assertSucceeds(setDoc(doc(db(L2), "teams", T, "events", "e1"), ev(L2, O2)));
+    await assertFails(setDoc(doc(db(L2), "teams", T, "events", "e2"), { ...ev(L2, O2), day: "next friday" }));
+  });
+  it("members see whole-team posts and their own office's", async () => {
+    const { query, where } = await import("firebase/firestore");
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "teams", T, "announcements", "all"), post(OWNER, null));
+      await setDoc(doc(ctx.firestore(), "teams", T, "announcements", "o1"), post(L1, O1));
+    });
+    const col = (uid: string) => collection(db(uid), "teams", T, "announcements");
+    await assertSucceeds(getDocs(query(col(TUNDE), where("officeId", "==", null))));
+    await assertSucceeds(getDocs(query(col(ADA), where("officeId", "==", O1))));
+    await assertFails(getDocs(query(col(TUNDE), where("officeId", "==", O1))));
+    await assertFails(getDocs(col(ADA)));
+    await assertSucceeds(getDocs(col(OWNER)));
+    await assertFails(getDocs(query(col(STRANGER), where("officeId", "==", null))));
+  });
+  it("members mark announcements seen; the poster reads who has", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "teams", T, "announcements", "o1"), post(L1, O1));
+    });
+    await assertSucceeds(setDoc(doc(db(ADA), "teams", T, "announcements", "o1", "seen", ADA), { at: 1 }));
+    await assertFails(setDoc(doc(db(TUNDE), "teams", T, "announcements", "o1", "seen", TUNDE), { at: 1 }));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "announcements", "o1", "seen", L1), { at: 1 }));
+    await assertSucceeds(getDocs(collection(db(L1), "teams", T, "announcements", "o1", "seen")));
+    await assertSucceeds(getDocs(collection(db(OWNER), "teams", T, "announcements", "o1", "seen")));
+    await assertFails(getDocs(collection(db(ADA), "teams", T, "announcements", "o1", "seen")));
+    await assertFails(deleteDoc(doc(db(L2), "teams", T, "announcements", "o1")));
+    await assertSucceeds(deleteDoc(doc(db(L1), "teams", T, "announcements", "o1")));
+  });
+});
+
+describe("birthday celebrations", () => {
+  const c = (from: string, to: string) => ({ from, to, day: "2026-03-14", fromName: "x" });
+  it("anyone in the team can celebrate someone once a day, as themselves", async () => {
+    await assertSucceeds(setDoc(doc(db(TUNDE), "teams", T, "cheers", `2026-03-14_${ADA}_${TUNDE}`), c(TUNDE, ADA)));
+    await assertFails(setDoc(doc(db(TUNDE), "teams", T, "cheers", `2026-03-14_${ADA}_${TUNDE}`), c(TUNDE, ADA)));
+    await assertFails(setDoc(doc(db(TUNDE), "teams", T, "cheers", `2026-03-14_${ADA}_${L1}`), c(L1, ADA)));
+    await assertFails(setDoc(doc(db(TUNDE), "teams", T, "cheers", "anything"), c(TUNDE, ADA)));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "cheers", `2026-03-14_${ADA}_${ADA}`), c(ADA, ADA)));
+    await assertFails(setDoc(doc(db(STRANGER), "teams", T, "cheers", `2026-03-14_${ADA}_${STRANGER}`), c(STRANGER, ADA)));
+  });
+  it("the birthday person counts their celebrations; others see only their own", async () => {
+    const { query, where } = await import("firebase/firestore");
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "teams", T, "cheers", `2026-03-14_${ADA}_${TUNDE}`), c(TUNDE, ADA));
+    });
+    const col = (uid: string) => collection(db(uid), "teams", T, "cheers");
+    await assertSucceeds(getDocs(query(col(ADA), where("to", "==", ADA), where("day", "==", "2026-03-14"))));
+    await assertSucceeds(getDocs(query(col(TUNDE), where("from", "==", TUNDE), where("day", "==", "2026-03-14"))));
+    await assertFails(getDocs(query(col(L1), where("to", "==", ADA))));
+  });
+});
+
+describe("leaderboard", () => {
+  const e = (name: string, officeId: string | null) => ({ name, officeId, week: "2026-03-09", outs: 3, days: 4, onTime: 3, goalsDone: 1 });
+  it("members publish only their own numbers, with their real office; the team reads them", async () => {
+    await assertSucceeds(setDoc(doc(db(ADA), "teams", T, "board", ADA), e("Ada Bello", O1)));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "board", ADA), e("Ada Bello", O2)));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "board", TUNDE), e("Tunde", O2)));
+    await assertSucceeds(getDocs(collection(db(TUNDE), "teams", T, "board")));
+    await assertFails(getDocs(collection(db(STRANGER), "teams", T, "board")));
+    await assertFails(deleteDoc(doc(db(TUNDE), "teams", T, "board", ADA)));
+    await assertSucceeds(deleteDoc(doc(db(ADA), "teams", T, "board", ADA)));
+  });
+});

@@ -262,7 +262,7 @@ describe("leaderboard", () => {
   const e = (name: string, outs: number, days: number, onTime: number, goalsDone = 0, week = "2026-03-09"): BoardEntry => ({ uid: name, name, officeId: "o", week, outs, days, onTime, goalsDone });
   it("ranks by consistency, then on time, then goals", () => {
     const r = rankBoard([e("A", 3, 4, 4), e("B", 4, 4, 1), e("C", 4, 4, 3), e("D", 4, 4, 3, 2), e("Old", 5, 5, 5, 0, "2026-03-02"), e("New", 0, 0, 0)], "2026-03-09");
-    expect(r.map((x) => x.name)).toEqual(["D", "C", "B", "A"]);
+    expect(r.map((x) => x.name)).toEqual(["D", "C", "B", "A", "New"]);
   });
   it("check-outs this week", () => {
     const st = { "2026-03-09": { date: "", total: 1, done: 1, checkOutAt: 1 }, "2026-03-10": { date: "", total: 2, done: 1 } };

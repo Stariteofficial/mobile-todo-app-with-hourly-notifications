@@ -8,9 +8,12 @@ import { minutesOf, deadlineLabel } from "../../logic";
 import { Dashboard } from "./Dashboard";
 import { MemberDay } from "./MemberDay";
 import { AssignForm, AssignedList } from "./Assign";
+import { News } from "./News";
+import { Leaderboard } from "./Leaderboard";
+import { Announcement, TeamEvent } from "../../team";
 
 /** The Team tab: shown to the overall team leader and the office team leaders. */
-export function TeamView({ uid, t, today }: { uid: string; t: TeamState; today: string }) {
+export function TeamView({ uid, t, today, announcements, events }: { uid: string; t: TeamState; today: string; announcements: Announcement[]; events: TeamEvent[] }) {
   const me = t.me!;
   const team = t.team;
   const owner = me.role === "owner";
@@ -19,7 +22,7 @@ export function TeamView({ uid, t, today }: { uid: string; t: TeamState; today: 
   const office = mine.find((o) => o.id === officeId) ?? mine[0];
   const [open, setOpen] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [section, setSection] = useState<"today" | "assigned" | "members">("today");
+  const [section, setSection] = useState<"today" | "assigned" | "news" | "members">("today");
   const [person, setPerson] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
   const statuses = useStatuses(t.teamId, me);
@@ -41,6 +44,7 @@ export function TeamView({ uid, t, today }: { uid: string; t: TeamState; today: 
     <div className="seg sections">
       <button className={section === "today" ? "on" : ""} onClick={() => setSection("today")}>Today</button>
       <button className={section === "assigned" ? "on" : ""} onClick={() => setSection("assigned")}>Assigned</button>
+      <button className={section === "news" ? "on" : ""} onClick={() => setSection("news")}>News</button>
       <button className={section === "members" ? "on" : ""} onClick={() => setSection("members")}>
         Members{pending.length > 0 && <span className="dot inline-dot">{pending.length}</span>}
       </button>
@@ -55,6 +59,15 @@ export function TeamView({ uid, t, today }: { uid: string; t: TeamState; today: 
         {officeSwitch}
         {office ? <Dashboard t={t} office={office} members={people} statuses={statuses} today={today} onOpen={setPerson} />
           : <p className="muted">No offices yet.</p>}
+        <Leaderboard t={t} uid={uid} today={today} />
+      </div>
+    );
+  }
+  if (section === "news") {
+    return (
+      <div className="settings team">
+        {sectionTabs}
+        <News t={t} today={today} announcements={announcements} events={events} />
       </div>
     );
   }

@@ -107,6 +107,12 @@ A team has an overall team leader (👑), offices with their own team leaders (�
   one missed working day a week is covered by a freeze. History shows badges and each day's check-in and check-out.
 - **12-week goals:** Week tab → 12 weeks. Up to 5 goals, measured by number or by steps, with weekly actions
   that appear in This week until the 12 weeks end.
+- **Announcements and Upcoming:** leaders post from Team → News. Announcements show at the top of Today until
+  each member taps "Got it" (leaders see who has seen them); upcoming events show under "Coming up" with
+  "Add to my calendar".
+- **Birthdays:** a card on Today for the whole team, with "Wish on WhatsApp" and "🎉 Celebrate"; the birthday
+  person gets an 8 AM notification and sees how many people celebrated. Leaders see birthdays coming up in News.
+- **Leaderboard:** opt-in from History; weekly, ranked by check-outs, then on-time check-ins, then weekly goals.
 - Who can do what is enforced by [`firestore.rules`](firestore.rules), not only by the app. To test the rules (needs Java):
 
   ```bash

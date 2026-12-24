@@ -658,7 +658,7 @@ export function rankBoard(entries: BoardEntry[], week: string): BoardEntry[] {
   const rate = (e: BoardEntry) => (e.days ? e.outs / e.days : 0);
   const onRate = (e: BoardEntry) => (e.days ? e.onTime / e.days : 0);
   return entries
-    .filter((e) => e.week === week && e.days > 0)
+    .filter((e) => e.week === week)
     .sort((a, b) => rate(b) - rate(a) || onRate(b) - onRate(a) || b.goalsDone - a.goalsDone || b.outs - a.outs || a.name.localeCompare(b.name));
 }
 

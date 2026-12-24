@@ -5,7 +5,7 @@ import {
   CollectionReference, DocumentReference, DocumentSnapshot, Query, QuerySnapshot, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query,
   setDoc, updateDoc, where, writeBatch,
 } from "firebase/firestore";
-import { MemberStatus } from "./logic";
+import { BoardEntry, MemberStatus } from "./logic";
 import { db } from "./firebase";
 import { firebaseConfig } from "./firebase-config";
 
@@ -317,6 +317,7 @@ export async function joinTeam(uid: string, invite: Invite, p: Profile) {
 /** Leave the team (or cancel a request). Your own tasks and history stay yours. */
 export async function leaveTeam(uid: string, teamId: string) {
   await deleteDoc(contactRef(teamId, uid)).catch(() => {});
+  await deleteDoc(doc(db, "teams", teamId, "board", uid)).catch(() => {});
   await deleteDoc(doc(db, "teams", teamId, "status", uid)).catch(() => {});
   await deleteDoc(memberRef(teamId, uid)).catch(() => {});
   await removeAssignedItems(uid, teamId);
@@ -354,6 +355,7 @@ export function approve(teamId: string, uid: string) {
 /** Decline a request or remove a member. */
 export async function removeMember(teamId: string, uid: string) {
   await deleteDoc(contactRef(teamId, uid)).catch(() => {});
+  await deleteDoc(doc(db, "teams", teamId, "board", uid)).catch(() => {});
   await deleteDoc(statusRef(teamId, uid)).catch(() => {});
   await deleteDoc(memberRef(teamId, uid));
 }
@@ -535,4 +537,140 @@ export async function assignmentCopies(a: Assignment): Promise<Record<string, Re
     }
   }));
   return out;
+}
+
+// ---------- Announcements and upcoming events ----------
+
+export interface Post {
+  id: string;
+  title: string;
+  body: string;
+  /** null: the whole team. */
+  officeId: string | null;
+  by: string;
+  fromLabel: string;
+  createdAt: number;
+}
+export type Announcement = Post;
+export interface TeamEvent extends Post {
+  day: string;
+  time: string | null;
+}
+
+/** Posts this person can see: the owner sees all; others see whole-team posts and their office's. */
+function useVisible<T extends Post>(teamId: string | null, me: Member | null, coll: "announcements" | "events"): T[] {
+  const [out, setOut] = useState<T[]>([]);
+  const active = me?.status === "active";
+  const owner = me?.role === "owner";
+  const office = me?.officeId ?? null;
+  useEffect(() => {
+    setOut([]);
+    if (!teamId || !active) return;
+    const col = collection(db, "teams", teamId, coll);
+    const parts: Record<string, T[]> = {};
+    const publish = () => setOut(Object.values(parts).flat().sort((a, b) => b.createdAt - a.createdAt));
+    const read = (key: string) => (s: QuerySnapshot) => { parts[key] = s.docs.map((d) => ({ ...(d.data() as Omit<T, "id">), id: d.id }) as T); publish(); };
+    if (owner) return listenQuery(col, read("all"));
+    const stops = [listenQuery(query(col, where("officeId", "==", null)), read("team"))];
+    if (office) stops.push(listenQuery(query(col, where("officeId", "==", office)), read("office")));
+    return () => stops.forEach((f) => f());
+  }, [teamId, active, owner, office, coll]);
+  return out;
+}
+export const useAnnouncements = (teamId: string | null, me: Member | null) => useVisible<Announcement>(teamId, me, "announcements");
+export const useEvents = (teamId: string | null, me: Member | null) => useVisible<TeamEvent>(teamId, me, "events");
+
+export function postAnnouncement(teamId: string, p: Omit<Announcement, "id" | "createdAt">) {
+  return setDoc(doc(collection(db, "teams", teamId, "announcements")), { ...p, createdAt: Date.now() });
+}
+export function deleteAnnouncement(teamId: string, id: string) {
+  return deleteDoc(doc(db, "teams", teamId, "announcements", id));
+}
+export function postEvent(teamId: string, p: Omit<TeamEvent, "id" | "createdAt">) {
+  return setDoc(doc(collection(db, "teams", teamId, "events")), { ...p, createdAt: Date.now() });
+}
+export function deleteEvent(teamId: string, id: string) {
+  return deleteDoc(doc(db, "teams", teamId, "events", id));
+}
+
+const seenRef = (t: string, a: string, uid: string) => doc(db, "teams", t, "announcements", a, "seen", uid);
+
+/** Whether I've marked this announcement as seen (null while loading). */
+export function useSeenByMe(teamId: string, annId: string, uid: string): boolean | null {
+  const [seen, setSeen] = useState<boolean | null>(null);
+  useEffect(() => onSnapshot(seenRef(teamId, annId, uid), (d) => setSeen(d.exists()), () => setSeen(false)), [teamId, annId, uid]);
+  return seen;
+}
+export function markSeen(teamId: string, annId: string, uid: string) {
+  return setDoc(seenRef(teamId, annId, uid), { at: Date.now() }).catch(() => {});
+}
+/** Who has seen an announcement (for its poster and leaders). */
+export function useSeenBy(teamId: string, annId: string): string[] {
+  const [uids, setUids] = useState<string[]>([]);
+  useEffect(() => listenQuery(collection(db, "teams", teamId, "announcements", annId, "seen"), (s) => setUids(s.docs.map((d) => d.id))), [teamId, annId]);
+  return uids;
+}
+
+/** The members a post is for: everyone active (or that office's members), apart from whoever posted it. */
+export function audienceOf(p: Pick<Post, "officeId" | "by">, members: Member[]): Member[] {
+  return members.filter((m) => m.status === "active" && m.uid !== p.by && m.role !== "owner" && (p.officeId == null || m.officeId === p.officeId));
+}
+
+// ---------- Birthdays: 🎉 Celebrate ----------
+
+const cheersCol = (t: string) => collection(db, "teams", t, "cheers");
+
+/** How many people celebrated me today. */
+export function useCheersForMe(teamId: string | null, uid: string, day: string, enabled: boolean): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    setN(0);
+    if (!teamId || !enabled) return;
+    return listenQuery(query(cheersCol(teamId), where("to", "==", uid), where("day", "==", day)), (s) => setN(s.size));
+  }, [teamId, uid, day, enabled]);
+  return n;
+}
+/** Who I've celebrated today. */
+export function useMyCheers(teamId: string | null, uid: string, day: string, enabled: boolean): string[] {
+  const [to, setTo] = useState<string[]>([]);
+  useEffect(() => {
+    setTo([]);
+    if (!teamId || !enabled) return;
+    return listenQuery(query(cheersCol(teamId), where("from", "==", uid), where("day", "==", day)), (s) => setTo(s.docs.map((d) => d.data().to as string)));
+  }, [teamId, uid, day, enabled]);
+  return to;
+}
+export function cheer(teamId: string, me: Member, to: string, day: string) {
+  return setDoc(doc(cheersCol(teamId), `${day}_${to}_${me.uid}`), { from: me.uid, to, day, fromName: me.name });
+}
+
+// ---------- Weekly leaderboard (opt-in) ----------
+
+const boardRef = (t: string, uid: string) => doc(db, "teams", t, "board", uid);
+
+export function useBoard(teamId: string | null, enabled: boolean): BoardEntry[] {
+  const [out, setOut] = useState<BoardEntry[]>([]);
+  useEffect(() => {
+    setOut([]);
+    if (!teamId || !enabled) return;
+    return listenQuery(collection(db, "teams", teamId, "board"), (s) => setOut(s.docs.map((d) => ({ ...(d.data() as Omit<BoardEntry, "uid">), uid: d.id }))));
+  }, [teamId, enabled]);
+  return out;
+}
+/** Whether I'm on the leaderboard (null while loading). */
+export function useOnBoard(teamId: string | null, uid: string): boolean | null {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    setOn(null);
+    if (!teamId) return;
+    return onSnapshot(boardRef(teamId, uid), (d) => setOn(d.exists()), () => setOn(false));
+  }, [teamId, uid]);
+  return on;
+}
+export function saveBoard(teamId: string, e: BoardEntry) {
+  const { uid, ...rest } = e;
+  return setDoc(boardRef(teamId, uid), { ...rest, updatedAt: Date.now() });
+}
+export function leaveBoard(teamId: string, uid: string) {
+  return deleteDoc(boardRef(teamId, uid));
 }

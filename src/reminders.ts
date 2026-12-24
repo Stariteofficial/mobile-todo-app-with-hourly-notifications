@@ -7,11 +7,31 @@ import { App as CapApp } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { auth } from "./firebase";
 import {
-  Goal, Settings, Task, activeOn, checkInReminders, dayKey, deadlineLabel, isQuietHour, reminderText, upcomingReminders, weeklyNudge,
+  Goal, Settings, Task, activeOn, addDays, isBirthday, nextBirthday, parseDay, checkInReminders, dayKey, deadlineLabel, isQuietHour, reminderText, upcomingReminders, weeklyNudge,
 } from "./logic";
 
 /** Team members: when to remind them to check in. */
-export type CheckInInfo = { deadline: string; freeDay: string; checkedInToday: boolean } | null;
+/** Team members: when to remind them to check in (checkIns false: no check-in reminders, e.g. the overall leader). */
+export type CheckInInfo = { deadline: string; freeDay: string; checkedInToday: boolean; checkIns?: boolean; birthday?: string | null; name?: string } | null;
+
+/** 8 AM on the member's next birthday (today's, if it's still before 8). */
+function birthdayAt(birthday: string | null | undefined, now = new Date()): Date | null {
+  if (!birthday) return null;
+  const today = dayKey(now);
+  const day = nextBirthday(birthday, today);
+  const at = parseDay(day);
+  at.setHours(8, 0, 0, 0);
+  if (at <= now) {
+    const next = parseDay(nextBirthday(birthday, addDays(today, 1)));
+    next.setHours(8, 0, 0, 0);
+    return next;
+  }
+  return at;
+}
+function birthdayText(name?: string) {
+  const first = name?.split(" ")[0];
+  return { title: `🎂 Happy birthday${first ? `, ${first}` : ""}!`, body: "The whole team is celebrating you today. 🎉" };
+}
 
 function checkInText(deadline: string) {
   return { title: "Time to check in", body: `Add today's tasks and tap “Post today's list” before ${deadlineLabel(deadline)}.` };
@@ -100,8 +120,9 @@ async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[],
   await initAndroid();
   const slots = upcomingReminders(tasks, settings, new Date(), SCHEDULE_AHEAD);
   const nudge = weeklyNudge(goals, settings, new Date());
-  const checks = checkIn && settings.remindersOn ? checkInReminders(new Date(), checkIn.deadline, checkIn.freeDay, checkIn.checkedInToday) : [];
-  const key = JSON.stringify([slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]), nudge && [nudge.at.getTime(), nudge.left], checks.map((d) => d.getTime())]);
+  const checks = checkIn && checkIn.checkIns !== false && settings.remindersOn ? checkInReminders(new Date(), checkIn.deadline, checkIn.freeDay, checkIn.checkedInToday) : [];
+  const bday = birthdayAt(checkIn?.birthday);
+  const key = JSON.stringify([slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]), nudge && [nudge.at.getTime(), nudge.left], checks.map((d) => d.getTime()), bday?.getTime()]);
   if (key === lastScheduleKey) return;
   lastScheduleKey = key;
 
@@ -109,7 +130,7 @@ async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[],
   if (pending.notifications.length) {
     await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
   }
-  if ((await permissionState()) !== "granted" || (!slots.length && !nudge && !checks.length)) return;
+  if ((await permissionState()) !== "granted" || (!slots.length && !nudge && !checks.length && !bday)) return;
   // Exact timing needs the "Alarms & reminders" permission; without it Android may deliver a few minutes late.
   const exact = (await exactAlarmState()) === "granted";
   await LocalNotifications.schedule({
@@ -131,6 +152,11 @@ async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[],
         id: 3000 + i, ...checkInText(checkIn!.deadline), schedule: { at, allowWhileIdle: true },
         isExactNotification: exact, channelId: CHANNEL, smallIcon: "ic_stat_todo",
       })),
+    });
+  }
+  if (bday) {
+    await LocalNotifications.schedule({
+      notifications: [{ id: 4000, ...birthdayText(checkIn?.name), schedule: { at: bday, allowWhileIdle: true }, isExactNotification: exact, channelId: CHANNEL, smallIcon: "ic_stat_todo" }],
     });
   }
   if (nudge) {
@@ -186,12 +212,17 @@ function tick() {
   const { tasks, settings, goals, checkIn } = latest;
   const now = new Date();
   // The check-in reminder can fall on a half hour (deadline minus an hour).
-  if (checkIn && settings.remindersOn) {
+  if (checkIn && checkIn.checkIns !== false && settings.remindersOn) {
     const due = checkInReminders(new Date(now.getTime() - 5 * 60_000), checkIn.deadline, checkIn.freeDay, checkIn.checkedInToday, 1)[0];
     if (due && due <= now && localStorage.getItem("lastCheckInReminder") !== String(due.getTime())) {
       localStorage.setItem("lastCheckInReminder", String(due.getTime()));
       showNow(checkInText(checkIn.deadline), "checkin");
     }
+  }
+  // Birthday greeting, once, from 8 AM on the day.
+  if (checkIn?.birthday && now.getHours() >= 8 && isBirthday(checkIn.birthday, dayKey(now)) && localStorage.getItem("lastBirthday") !== dayKey(now)) {
+    localStorage.setItem("lastBirthday", dayKey(now));
+    showNow(birthdayText(checkIn.name), "birthday");
   }
   const hour = new Date(now);
   hour.setMinutes(0, 0, 0);

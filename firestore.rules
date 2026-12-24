@@ -51,6 +51,19 @@ service cloud.firestore {
       return activeMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId);
     }
 
+    // Announcements and events: who sees them, who may post them.
+    function seesOffice(t, office) {
+      let m = get(memberPath(t, me())).data;
+      return isMember(t, me()) && m.status == 'active' && (office == null || m.role == 'owner' || m.officeId == office);
+    }
+    function validPost(t, d, maxBody) {
+      return d.by == me() && validName(d.fromLabel)
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.body is string && d.body.size() <= maxBody
+        && (d.officeId == null ? isOwner(t) : leadsOffice(t, d.officeId));
+    }
+    function postLeads(t, post) { return post.by == me() || isOwner(t) || (post.officeId != null && leadsOffice(t, post.officeId)); }
+
     function changes() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function validName(n) { return n is string && n.size() > 0 && n.size() <= 60; }
     function validProfile(d) {
@@ -123,6 +136,48 @@ service cloud.firestore {
         allow read: if signedIn() && isLeaderIn(t);
         allow create: if signedIn() && isLeaderIn(t) && request.resource.data.by == me();
         allow delete: if signedIn() && (resource.data.by == me() || isOwner(t));
+      }
+
+      // ---------- Announcements and upcoming events ----------
+      // Posted by leaders: for everyone (officeId null, the owner only) or for one office (its leader or the owner).
+      // Seen by everyone in the team or in that office, and by the owner.
+      match /announcements/{a} {
+        allow read: if signedIn() && seesOffice(t, resource.data.officeId);
+        allow create: if signedIn() && validPost(t, request.resource.data, 1000);
+        allow delete: if signedIn() && (resource.data.by == me() || isOwner(t));
+
+        // Who has seen it: each member marks it themselves; its poster and leaders read the count.
+        match /seen/{uid} {
+          allow create: if signedIn() && me() == uid
+            && seesOffice(t, get(/databases/$(database)/documents/teams/$(t)/announcements/$(a)).data.officeId);
+          allow read: if signedIn() && (me() == uid || postLeads(t, get(/databases/$(database)/documents/teams/$(t)/announcements/$(a)).data));
+        }
+      }
+      match /events/{e} {
+        allow read: if signedIn() && seesOffice(t, resource.data.officeId);
+        allow create: if signedIn() && validPost(t, request.resource.data, 300)
+          && request.resource.data.day is string && request.resource.data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && (request.resource.data.time == null || (request.resource.data.time is string && request.resource.data.time.matches('^[0-2][0-9]:[0-5][0-9]$')));
+        allow delete: if signedIn() && (resource.data.by == me() || isOwner(t));
+      }
+
+      // 🎉 Celebrate on someone's birthday: once per person per day (the id is day_to_from), no changes.
+      match /cheers/{id} {
+        allow read: if signedIn() && (resource.data.to == me() || resource.data.from == me());
+        allow create: if signedIn() && request.resource.data.from == me() && request.resource.data.to != me()
+          && id == request.resource.data.day + '_' + request.resource.data.to + '_' + me()
+          && activeMember(t, me()) && activeMember(t, request.resource.data.to)
+          && request.resource.data.keys().hasOnly(['from', 'to', 'day', 'fromName']);
+      }
+
+      // The weekly leaderboard: members who opt in publish their own numbers; the whole team sees them.
+      match /board/{uid} {
+        allow read: if signedIn() && activeMember(t, me());
+        allow write: if signedIn() && me() == uid && activeMember(t, uid)
+          && request.resource.data.officeId == get(memberPath(t, uid)).data.officeId
+          && validName(request.resource.data.name);
+        allow delete: if signedIn() && (me() == uid
+          || (isMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId)));
       }
 
       match /members/{uid} {

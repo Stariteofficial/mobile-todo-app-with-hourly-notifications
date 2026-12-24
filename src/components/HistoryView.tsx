@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { ReactNode, useState } from "react";
 import { BADGES, DayStat, Goal, Task, TeamStreak, addDays, completedOn, parseDay, teamDayText, weekLabel, weekOf, weekSummary } from "../logic";
 
 export interface TeamHistory {
@@ -17,9 +17,10 @@ interface Props {
   today: string;
   streak: { current: number; best: number };
   team?: TeamHistory | null;
+  extra?: ReactNode;
 }
 
-export function HistoryView({ tasks, goals, stats, today, streak, team }: Props) {
+export function HistoryView({ tasks, goals, stats, today, streak, team, extra }: Props) {
   const [range, setRange] = useState<7 | 30>(7);
   const days = Array.from({ length: range }, (_, i) => addDays(today, -i));
   const totalDone = days.reduce((n, d) => n + completedOn(tasks, d).length, 0);
@@ -41,6 +42,7 @@ export function HistoryView({ tasks, goals, stats, today, streak, team }: Props)
       </p>
 
       {team && <Badges earned={team.badges} />}
+      {extra}
 
       <div className="seg">
         <button className={range === 7 ? "on" : ""} onClick={() => setRange(7)}>Week</button>

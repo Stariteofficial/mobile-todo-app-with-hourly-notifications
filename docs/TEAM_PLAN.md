@@ -258,7 +258,10 @@ Two moments each day, like the paper routine:
 
 ## Phases
 
-**Progress:** Phases 1, 2 and 3 are built. Members join with a link or code from the download page
+**Progress:** Phases 1 to 4 are built.
+Phase 4 notes: the "Wish on WhatsApp" button opens the member's chat directly for their leaders (who can see
+WhatsApp numbers); for everyone else it opens WhatsApp with the message typed, and they pick the chat.
+Members who haven't finished a working day yet this week appear on the leaderboard with 0/0. Members join with a link or code from the download page
 (daily-todo-5ec5d.web.app); app files are in the public `lumitrack-downloads` repository.
 Phase 2 notes: a member's dashboard status updates when they open LumiTrack (or tick from a widget or
 notification), while missed check-ins are worked out from their last check-in, so they count even if

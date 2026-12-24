@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { User } from "firebase/auth";
 import { configured } from "./firebase";
 import {
-  MemberStatus, activeOn, autoCheck, dayKey, dayView, earnedBadges, isFreeDay, lastCheckIn, onTimeThisWeek, streaks, teamStreak, weekLabel,
+  MemberStatus, activeOn, autoCheck, dayKey, dayView, earnedBadges, isFreeDay, lastCheckIn, onTimeThisWeek, outsThisWeek, streaks, teamStreak, weekLabel,
   weekOf, weekView,
 } from "./logic";
 import { ADD_EVENT, ADD_GOAL_EVENT, JOIN_EVENT, PENDING_JOIN, updateWidget } from "./widget";
@@ -16,7 +16,9 @@ import { HistoryView } from "./components/HistoryView";
 import { SettingsView } from "./components/SettingsView";
 import { HistoryIcon, SettingsIcon, TeamIcon, TodayIcon, WeekIcon } from "./components/Icons";
 import { TeamView } from "./components/team/TeamView";
-import { isLeader, officesLedBy, saveStatus, useTeam } from "./team";
+import { isLeader, officesLedBy, saveBoard, saveStatus, useAnnouncements, useEvents, useOnBoard, useTeam } from "./team";
+import { TeamCards } from "./components/team/TeamCards";
+import { Leaderboard } from "./components/team/Leaderboard";
 
 type Tab = "today" | "week" | "team" | "history" | "settings";
 
@@ -49,6 +51,9 @@ function Main({ user }: { user: User }) {
   const today = useToday();
   const data = useData(uid);
   const team = useTeam(uid);
+  const announcements = useAnnouncements(team.teamId, team.me);
+  const events = useEvents(team.teamId, team.me);
+  const onBoard = useOnBoard(team.teamId, uid);
   const leader = isLeader(team.me);
   const led = officesLedBy(team.me, team.offices).map((o) => o.id);
   const waiting = leader ? team.members.filter((m) => m.status === "pending" && led.includes(m.officeId ?? "")).length : 0;
@@ -91,8 +96,10 @@ function Main({ user }: { user: User }) {
 
   // Keep hourly reminders (and the check-in reminder) in step with the list.
   useEffect(() => {
-    if (data.loaded) updateReminders(data.tasks, data.settings, data.goals, inOffice ? { deadline, freeDay, checkedInToday } : null);
-  }, [data.tasks, data.settings, data.goals, data.loaded, inOffice, deadline, freeDay, checkedInToday]);
+    const inTeam = team.me?.status === "active";
+    const info = inTeam ? { deadline, freeDay, checkedInToday, checkIns: inOffice, birthday: team.me?.birthday ?? null, name: team.me?.name } : null;
+    if (data.loaded) updateReminders(data.tasks, data.settings, data.goals, info);
+  }, [data.tasks, data.settings, data.goals, data.loaded, inOffice, deadline, freeDay, checkedInToday, team.me?.status, team.me?.birthday, team.me?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the Android home-screen widgets up to date.
   useEffect(() => {
@@ -132,6 +139,20 @@ function Main({ user }: { user: User }) {
     }
   }, [data.loaded, data.statsLoaded, today, view.total, view.doneCount, inOffice, data.stats[today]?.checkOutAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The weekly leaderboard, for members who joined it.
+  const boardEntry = inOffice && team.me ? (() => {
+    const o = outsThisWeek(data.stats, today, freeDay, joinedDay);
+    return { uid, name: team.me.name, officeId: team.me.officeId, week, outs: o.outs, days: o.days, onTime: onTime?.onTime ?? 0, goalsDone: wv.doneCount };
+  })() : null;
+  const boardKey = boardEntry ? JSON.stringify(boardEntry) : "";
+  const lastBoard = useRef("");
+  const joinBoard = () => { if (boardEntry && team.teamId) { lastBoard.current = boardKey; saveBoard(team.teamId, boardEntry); } };
+  useEffect(() => {
+    if (!onBoard || !boardEntry || !team.teamId || !data.statsLoaded || boardKey === lastBoard.current) return;
+    lastBoard.current = boardKey;
+    saveBoard(team.teamId, boardEntry).catch(() => { lastBoard.current = ""; });
+  }, [onBoard, boardKey, team.teamId, data.statsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Share today's status with your team leaders' dashboard.
   const lastStatus = useRef("");
   useEffect(() => {
@@ -167,12 +188,14 @@ function Main({ user }: { user: User }) {
       <main>
         {tab === "today" && (
           <TodayView uid={uid} tasks={data.tasks} view={view} today={today} settings={data.settings} loaded={data.loaded}
-            checkIn={inOffice ? { stat: todayStat, deadline, freeDay: isFreeDay(today, freeDay) } : null} />
+            checkIn={inOffice ? { stat: todayStat, deadline, freeDay: isFreeDay(today, freeDay) } : null}
+            top={<TeamCards uid={uid} t={team} today={today} announcements={announcements} events={events} />} />
         )}
         {tab === "week" && <WeekView uid={uid} goals={data.goals} week={week} settings={data.settings} today={today} mode={weekMode} setMode={setWeekMode} />}
-        {tab === "team" && leader && <TeamView uid={uid} t={team} today={today} />}
+        {tab === "team" && leader && <TeamView uid={uid} t={team} today={today} announcements={announcements} events={events} />}
         {tab === "history" && <HistoryView tasks={data.tasks} goals={data.goals} stats={data.stats} today={today} streak={streak}
-          team={tStreak ? { streak: tStreak, badges, onTime: onTime!, deadline, freeDay, joinedDay } : null} />}
+          team={tStreak ? { streak: tStreak, badges, onTime: onTime!, deadline, freeDay, joinedDay } : null}
+          extra={inOffice ? <Leaderboard t={team} uid={uid} today={today} onBoard={onBoard} onJoin={joinBoard} /> : null} />}
         {tab === "settings" && <SettingsView uid={uid} user={user} settings={data.settings} tasks={data.tasks} team={team} />}
       </main>
 
