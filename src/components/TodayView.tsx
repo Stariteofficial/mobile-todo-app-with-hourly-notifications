@@ -1,4 +1,4 @@
-import { FormEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useRef, useState } from "react";
+import { FormEvent, ReactNode, useState } from "react";
 import {
   DndContext, DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, closestCenter, useSensor, useSensors,
 } from "@dnd-kit/core";
@@ -12,6 +12,7 @@ import { RepeatPicker } from "./RepeatPicker";
 import { playAllDone, playTick } from "../sound";
 import { quoteOn } from "../quotes";
 import { QuoteCard } from "./QuoteCard";
+import { UndoBar, announceDeleted, useSwipe } from "./Swipe";
 
 interface Props {
   uid: string;
@@ -84,7 +85,7 @@ export function TodayView({ uid, tasks, view, today, settings, loaded, checkIn, 
         <QuoteCard mood={view.doneCount === view.total ? "allDone" : tasks.some((t) => carriedDays(t, today) > 0) ? "keepGoing" : "normal"} />
       )}
 
-      <UndoBar uid={uid} />
+      <UndoBar />
 
       {otherRepeats.length > 0 && (
         <section>
@@ -275,96 +276,7 @@ function TaskRow({ uid, task, today, sortable, offDay, remaining = 0 }: { uid: s
   );
 }
 
-// ---------- Swipe left to delete ----------
-
-const DELETED_EVENT = "lumitrack:task-deleted";
-const REVEAL = 88; // width of the Delete button
-
 function swipeDelete(uid: string, task: Task) {
   deleteTask(uid, task.id);
-  window.dispatchEvent(new CustomEvent(DELETED_EVENT, { detail: task }));
-}
-
-/**
- * Horizontal swipe on a row: a short swipe left shows the Delete button, a long one deletes.
- * Vertical movement is left to scrolling (touch-action: pan-y), and the drag handle keeps reordering.
- */
-function useSwipe(enabled: boolean, onDelete: () => void) {
-  const [offset, setOffset] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const start = useRef<{ x: number; y: number; base: number; width: number; axis: "x" | "y" | null } | null>(null);
-  const moved = useRef(false);
-  const open = offset <= -REVEAL;
-
-  // Close an open row when another is touched.
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setOffset(0);
-    window.addEventListener("lumitrack:swipe-start", close);
-    return () => window.removeEventListener("lumitrack:swipe-start", close);
-  }, [open]);
-
-  const handlers = enabled ? {
-    onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-      if ((e.target as HTMLElement).closest(".handle, button, input")) return;
-      if (!open) window.dispatchEvent(new Event("lumitrack:swipe-start"));
-      start.current = { x: e.clientX, y: e.clientY, base: offset, width: e.currentTarget.offsetWidth, axis: null };
-      moved.current = false;
-    },
-    onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
-      const s = start.current;
-      if (!s) return;
-      const dx = e.clientX - s.x, dy = e.clientY - s.y;
-      if (!s.axis) {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        s.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-        if (s.axis === "x") { e.currentTarget.setPointerCapture(e.pointerId); setDragging(true); }
-      }
-      if (s.axis !== "x") return;
-      moved.current = true;
-      setOffset(Math.min(0, Math.max(-s.width, s.base + dx)));
-    },
-    onPointerUp(e: ReactPointerEvent<HTMLDivElement>) {
-      const s = start.current;
-      start.current = null;
-      setDragging(false);
-      if (!s || s.axis !== "x") return;
-      const end = Math.min(0, s.base + (e.clientX - s.x));
-      if (end < -s.width * 0.55) { setOffset(-s.width); onDelete(); }
-      else setOffset(end < -REVEAL / 2 ? -REVEAL : 0);
-    },
-    onPointerCancel() { start.current = null; setDragging(false); setOffset((o) => (o < -REVEAL / 2 ? -REVEAL : 0)); },
-  } : {};
-
-  return {
-    offset, dragging, open, handlers,
-    /** True if this click ends a swipe (or closes an open row), so it shouldn't open the editor. */
-    consumeClick() {
-      if (moved.current) { moved.current = false; return true; }
-      if (offset !== 0) { setOffset(0); return true; }
-      return false;
-    },
-  };
-}
-
-/** "Task deleted · Undo" for a few seconds after a swipe. */
-function UndoBar({ uid }: { uid: string }) {
-  const [task, setTask] = useState<Task | null>(null);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const on = (e: Event) => {
-      setTask((e as CustomEvent<Task>).detail);
-      clearTimeout(timer);
-      timer = setTimeout(() => setTask(null), 5000);
-    };
-    window.addEventListener(DELETED_EVENT, on);
-    return () => { window.removeEventListener(DELETED_EVENT, on); clearTimeout(timer); };
-  }, []);
-  if (!task) return null;
-  return (
-    <div className="undo-bar" role="status">
-      <span>Deleted “{task.title.length > 28 ? `${task.title.slice(0, 28)}…` : task.title}”</span>
-      <button onClick={() => { restoreTask(uid, task); setTask(null); }}>Undo</button>
-    </div>
-  );
+  announceDeleted(task.title, () => restoreTask(uid, task));
 }

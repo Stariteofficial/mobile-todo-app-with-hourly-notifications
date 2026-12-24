@@ -427,3 +427,9 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
 .undo-bar button { background: transparent; border: 0; color: #7fe0e6; font-weight: 700; padding: 6px 8px; }
 .undo-bar { width: max-content; }
 .undo-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+.goal-swipe { position: relative; list-style: none; }
+.goal-swipe.swiping { overflow: hidden; background: #d93636; }
+.goal-swipe > .goal { touch-action: pan-y; position: relative; background: var(--card); }
+.goal-swipe > .goal { border-bottom: 1px solid var(--line); }
+.goal-swipe:last-child > .goal { border-bottom: 0; }

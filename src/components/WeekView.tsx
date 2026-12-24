@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Goal, Settings, goalCarriedWeeks, goalProgress, isGoalDone, weekView } from "../logic";
-import { addGoal, deleteGoal, stepGoal, updateGoal } from "../store";
+import { addGoal, deleteGoal, restoreGoal, stepGoal, updateGoal } from "../store";
+import { UndoBar, announceDeleted, useSwipe } from "./Swipe";
 import { playAllDone, playTick } from "../sound";
 import { quoteOn } from "../quotes";
 import { QuoteCard } from "./QuoteCard";
@@ -40,6 +41,7 @@ export function WeekView({ uid, goals, week, today, mode, setMode }: Props) {
 
   return (
     <div className="week">
+      <UndoBar />
       {switcher}
       <AddGoal uid={uid} week={week} nextOrder={Math.max(0, ...goals.map((g) => g.order)) + 1} />
 
@@ -139,6 +141,7 @@ function GoalRow({ uid, goal, week, onStep }: { uid: string; goal: Goal; week: s
   const progress = goalProgress(goal, week);
   const done = isGoalDone(goal, week);
   const carried = goalCarriedWeeks(goal, week);
+  const swipe = useSwipe(!goal.assignedBy, () => { deleteGoal(uid, goal.id); announceDeleted(goal.title, () => restoreGoal(uid, goal)); });
 
   function save(e: FormEvent) {
     e.preventDefault();
@@ -171,7 +174,13 @@ function GoalRow({ uid, goal, week, onStep }: { uid: string; goal: Goal; week: s
   }
 
   return (
-    <li className={`goal ${done ? "done" : ""}`}>
+    <li className={`goal-swipe ${swipe.offset ? "swiping" : ""}`}>
+    {swipe.offset !== 0 && (
+      <button type="button" className="swipe-delete" tabIndex={swipe.open ? 0 : -1}
+        onClick={() => { deleteGoal(uid, goal.id); announceDeleted(goal.title, () => restoreGoal(uid, goal)); }}>Delete</button>
+    )}
+    <div className={`goal ${done ? "done" : ""}`} {...swipe.handlers}
+      style={{ transform: swipe.offset ? `translateX(${swipe.offset}px)` : undefined, transition: swipe.dragging ? "none" : "transform 0.2s ease" }}>
       <div className="goal-top">
         {goal.target === 1 ? (
           <button className={`check ${done ? "on" : ""}`} onClick={() => onStep(goal, done ? -1 : 1)} aria-label={done ? "Mark not done" : "Mark done"}>
@@ -179,6 +188,7 @@ function GoalRow({ uid, goal, week, onStep }: { uid: string; goal: Goal; week: s
           </button>
         ) : null}
         <div className="task-main" onClick={() => {
+          if (swipe.consumeClick()) return;
           if (goal.assignedBy) alert(`${goal.fromLabel} gave you this goal, so only they can change or remove it. You can tick it off.`);
           else setEditing(true);
         }}>
@@ -205,6 +215,7 @@ function GoalRow({ uid, goal, week, onStep }: { uid: string; goal: Goal; week: s
           {!done && <button className="step" onClick={() => onStep(goal, 1)}>+1</button>}
         </div>
       )}
+    </div>
     </li>
   );
 }

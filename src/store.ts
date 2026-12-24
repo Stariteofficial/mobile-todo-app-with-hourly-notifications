@@ -182,6 +182,12 @@ export function deleteGoal(uid: string, id: string) {
   return deleteDoc(goalDoc(uid, id));
 }
 
+/** Puts a deleted weekly goal back exactly as it was (Undo). */
+export function restoreGoal(uid: string, goal: Goal) {
+  const { id, ...data } = goal;
+  return setDoc(goalDoc(uid, id), data);
+}
+
 // ---------- 12-week goals ----------
 
 const cyclesCol = (uid: string) => collection(db, "users", uid, "cycles");
