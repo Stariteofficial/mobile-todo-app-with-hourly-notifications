@@ -173,6 +173,37 @@ Two moments each day, like the paper routine:
 > If something's getting in the way, just let me know and we'll sort it out. Otherwise, post today's list
 > when you get a chance. You've got this 💪
 
+## 12-week goals
+
+- On the **Week** tab, a switch at the top: **This week | 12 weeks**.
+- A 12-week cycle starts on a Monday. The screen shows "Week 6 of 12", the dates, and how much of the time has passed.
+- **At most 3 goals** per cycle. Each has a title and an optional "why".
+- **Progress**, measured one of two ways (the member picks):
+  - **By number:** a target (for example 20 clients); the member taps to update where they are. 9 of 20 = 45%.
+  - **By steps:** the percentage of the goal's steps ticked. 3 of 5 = 60%.
+- **Plans** under each goal:
+  - **One-off steps** (for example "Design homepage").
+  - **Weekly actions** (for example "Call 10 prospects"), which automatically appear in the member's weekly goals
+    every week of the cycle. This links 12-week goals → weekly goals → daily tasks.
+- **On track:** progress compared with time passed. At week 6 (50% of the time): 🟢 On track at 50% or more,
+  🟠 Slightly behind at 35–49%, 🔴 Behind below 35%.
+- **End of cycle:** a short review of what was achieved, then "Start the next 12 weeks", with the option to carry
+  unfinished goals over.
+- Leaders see members' 12-week goals, like everything else.
+- Built with the team version (not before).
+
+## Birthdays
+
+- Members can add their birthday (day and month only, no year) in their profile, with "Show my birthday to the team"
+  (on by default).
+- On the day, **everyone in the Luminary Team** (both offices) sees a card at the top of Today:
+  "🎂 It's Ada's birthday today!" with a **💬 Wish on WhatsApp** button that opens a chat with
+  "Happy birthday Ada! 🎉 Wishing you a wonderful year ahead." already typed (if the member added a number).
+- The birthday person sees their own card with confetti: "Happy birthday, Ada! 🎉 The whole Luminary Team is
+  celebrating you today."
+- The Upcoming list shows birthdays in the next 7 days.
+- No server or paid plan needed: each app checks the saved birthdays against today's date when opened.
+
 ## Badges
 
 | Badge | Earned when |
@@ -224,7 +255,7 @@ Two moments each day, like the paper routine:
    check-out and the 11 AM reminder; the office dashboards with each member's status, progress and streak;
    viewing a member's full lists; assigning tasks and weekly goals.
 3. **Consistency:** streaks (counting check-outs) with the free day and weekly freeze; on-time check-in counts;
-   the 8 badges; check-in/check-out history for members and leaders.
-4. **Team extras:** announcements, the Upcoming list and the weekly leaderboard.
+   the 8 badges; check-in/check-out history for members and leaders; 12-week goals.
+4. **Team extras:** announcements, the Upcoming list, birthdays and the weekly leaderboard.
 5. **Admin + later:** managing members (change office, make someone a leader, remove someone), team settings,
    the weekly spreadsheet report; later, instant notifications, the nudge button, the Play Store and iPhone.
