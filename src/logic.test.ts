@@ -168,3 +168,74 @@ describe("team check-in", () => {
     expect(checkInReminders(new Date(2026, 2, 9, 11, 30), "12:00", "none", false)[0].getDate()).toBe(10);
   });
 });
+
+import { BigGoal, earnedBadges, onTimeThisWeek, teamStreak, trackOf, bigProgress, cycleWeek, DayStat } from "./logic";
+
+describe("team streaks", () => {
+  // Week of Mon 2026-03-02 .. Sun 03-08, then Mon 03-09.
+  const out = (...days: string[]) => Object.fromEntries(days.map((d) => [d, { date: d, total: 2, done: 2, checkInAt: 1, checkOutAt: 2 } as DayStat]));
+  it("counts check-outs; free day is neutral", () => {
+    const st = out("2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-07");
+    const r = teamStreak(st, "2026-03-09", "sun", "2026-03-02"); // Sunday free, Monday (today) in progress
+    expect(r.current).toBe(6);
+    expect(r.freezes).toEqual([]);
+  });
+  it("one missed day a week is frozen; a second breaks it", () => {
+    const st = out("2026-03-02", "2026-03-04", "2026-03-05");
+    let r = teamStreak(st, "2026-03-06", "sun", "2026-03-02");
+    expect(r.freezes).toEqual(["2026-03-03"]);
+    expect(r.current).toBe(3);
+    const st2 = out("2026-03-02", "2026-03-05");
+    r = teamStreak(st2, "2026-03-06", "sun", "2026-03-02");
+    expect(r.current).toBe(1);
+    expect(r.missed).toEqual(["2026-03-04"]);
+    expect(r.best).toBe(1);
+  });
+  it("a day with nothing to do is neutral; today counts once checked out", () => {
+    const st = { ...out("2026-03-02", "2026-03-04"), "2026-03-03": { date: "", total: 0, done: 0 } };
+    expect(teamStreak(st, "2026-03-04", "none", "2026-03-02").current).toBe(2);
+  });
+  it("on-time check-ins this week", () => {
+    const at = (d: string, h: number) => new Date(`${d}T${String(h).padStart(2, "0")}:00:00`).getTime();
+    const st: Record<string, DayStat> = {
+      "2026-03-09": { date: "", total: 1, done: 1, checkInAt: at("2026-03-09", 9) },
+      "2026-03-10": { date: "", total: 1, done: 1, checkInAt: at("2026-03-10", 13) },
+    };
+    // Wednesday 10 AM: Wed not counted yet (before deadline, not checked in).
+    expect(onTimeThisWeek(st, "2026-03-11", "sun", "12:00", "2026-01-01", new Date("2026-03-11T10:00:00"))).toEqual({ onTime: 1, days: 2 });
+    expect(onTimeThisWeek(st, "2026-03-11", "sun", "12:00", "2026-01-01", new Date("2026-03-11T15:00:00"))).toEqual({ onTime: 1, days: 3 });
+  });
+});
+
+describe("badges", () => {
+  const out = (...days: string[]) => Object.fromEntries(days.map((d) => [d, { date: d, total: 1, done: 1, checkInAt: 1, checkOutAt: 2 } as DayStat]));
+  const badges = (stats: Record<string, DayStat>, today: string, freeDay = "sun") =>
+    earnedBadges({ stats, tasks: [], goals: [], today, freeDay, joinedDay: "2026-03-02", streak: teamStreak(stats, today, freeDay, "2026-03-02") });
+  it("first check-out, first week and 5-day streak", () => {
+    expect(badges(out("2026-03-02"), "2026-03-03")).toEqual(["first"]);
+    const week = out("2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-07");
+    expect(badges(week, "2026-03-09")).toEqual(["first", "week", "streak5"]);
+  });
+  it("comeback after a missed day", () => {
+    expect(badges(out("2026-03-02", "2026-03-04"), "2026-03-05")).toContain("comeback");
+    expect(badges(out("2026-03-02", "2026-03-03"), "2026-03-04")).not.toContain("comeback");
+  });
+});
+
+describe("12-week goals", () => {
+  const g = (p: Partial<BigGoal>): BigGoal => ({ id: "g", cycleId: "c", title: "", why: "", mode: "number", target: 20, current: 9, steps: [], order: 0, createdAt: 0, ...p });
+  it("progress by number or steps", () => {
+    expect(bigProgress(g({}))).toBeCloseTo(0.45);
+    expect(bigProgress(g({ mode: "steps", steps: [{ id: "1", title: "", done: true }, { id: "2", title: "", done: false }] }))).toBe(0.5);
+  });
+  it("on track compared with time passed", () => {
+    expect(trackOf(0.5, 0.5)).toBe("on");
+    expect(trackOf(0.4, 0.5)).toBe("slight");
+    expect(trackOf(0.3, 0.5)).toBe("behind");
+    expect(trackOf(1, 0.2)).toBe("done");
+  });
+  it("week number", () => {
+    expect(cycleWeek({ id: "c", start: "2026-03-02", createdAt: 0 }, "2026-03-02")).toBe(1);
+    expect(cycleWeek({ id: "c", start: "2026-03-02", createdAt: 0 }, "2026-04-12")).toBe(6);
+  });
+});

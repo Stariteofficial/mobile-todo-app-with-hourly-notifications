@@ -4,7 +4,7 @@ import {
   FieldPath, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, increment, onSnapshot, setDoc, updateDoc, writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
-import { DEFAULT_SETTINGS, DayStat, Goal, Settings, Task, dayKey, goalProgress, isRepeating } from "./logic";
+import { BigGoal, Cycle, DEFAULT_SETTINGS, DayStat, Goal, Settings, Task, dayKey, goalProgress, isRepeating } from "./logic";
 
 const tasksCol = (uid: string) => collection(db, "users", uid, "tasks");
 const taskDoc = (uid: string, id: string) => doc(db, "users", uid, "tasks", id);
@@ -173,4 +173,62 @@ export function updateGoal(uid: string, id: string, patch: Partial<Omit<Goal, "i
 
 export function deleteGoal(uid: string, id: string) {
   return deleteDoc(goalDoc(uid, id));
+}
+
+// ---------- 12-week goals ----------
+
+const cyclesCol = (uid: string) => collection(db, "users", uid, "cycles");
+const bigGoalsCol = (uid: string) => collection(db, "users", uid, "bigGoals");
+
+export function useTwelve(uid: string): { cycles: Cycle[]; bigGoals: BigGoal[]; loaded: boolean } {
+  const [cycles, setCycles] = useState<Cycle[]>([]);
+  const [bigGoals, setBigGoals] = useState<BigGoal[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    const a = onSnapshot(cyclesCol(uid), (s) => {
+      setCycles(s.docs.map((d) => ({ ...(d.data() as Omit<Cycle, "id">), id: d.id })).sort((x, y) => x.start.localeCompare(y.start)));
+      setLoaded(true);
+    }, () => setLoaded(true));
+    const b = onSnapshot(bigGoalsCol(uid), (s) =>
+      setBigGoals(s.docs.map((d) => ({ steps: [], why: "", ...(d.data() as Partial<BigGoal>), id: d.id } as BigGoal)).sort((x, y) => x.order - y.order || x.createdAt - y.createdAt)), () => {});
+    return () => { a(); b(); };
+  }, [uid]);
+  return { cycles, bigGoals, loaded };
+}
+
+/** Starts 12 weeks on the given Monday, optionally carrying unfinished goals over (progress kept). */
+export async function startCycle(uid: string, start: string, carry: BigGoal[] = []) {
+  const ref = doc(cyclesCol(uid));
+  const b = writeBatch(db);
+  b.set(ref, { start, createdAt: Date.now() });
+  carry.forEach((g, i) => {
+    const { id: _id, ...rest } = g;
+    b.set(doc(bigGoalsCol(uid)), { ...rest, cycleId: ref.id, order: i, createdAt: Date.now() + i });
+  });
+  await b.commit();
+  return ref.id;
+}
+
+export function addBigGoal(uid: string, g: Omit<BigGoal, "id" | "createdAt">) {
+  return setDoc(doc(bigGoalsCol(uid)), { ...g, createdAt: Date.now() });
+}
+
+export function updateBigGoal(uid: string, id: string, patch: Partial<Omit<BigGoal, "id">>) {
+  return updateDoc(doc(bigGoalsCol(uid), id), patch);
+}
+
+/** Deletes a 12-week goal and its weekly actions. */
+export async function deleteBigGoal(uid: string, id: string, goals: Goal[]) {
+  await Promise.all(goals.filter((g) => g.bigGoalId === id).map((g) => deleteDoc(goalDoc(uid, g.id))));
+  await deleteDoc(doc(bigGoalsCol(uid), id));
+}
+
+/** A weekly action: a weekly goal that repeats every week until the 12 weeks end. */
+export function addWeeklyAction(uid: string, p: { title: string; target: number; bigGoal: BigGoal; fromWeek: string; endWeek: string }, order: number) {
+  const g: Omit<Goal, "id"> = {
+    title: p.title, target: p.target, repeat: true, weekStart: p.fromWeek, endWeek: p.endWeek,
+    bigGoalId: p.bigGoal.id, bigGoalTitle: p.bigGoal.title,
+    count: 0, doneWeek: null, counts: {}, order, createdAt: Date.now(),
+  };
+  return setDoc(doc(goalsCol(uid)), g);
 }

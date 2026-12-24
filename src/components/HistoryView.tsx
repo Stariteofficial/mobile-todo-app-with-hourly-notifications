@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { DayStat, Goal, Task, addDays, completedOn, parseDay, weekLabel, weekOf, weekSummary } from "../logic";
+import { BADGES, DayStat, Goal, Task, TeamStreak, addDays, completedOn, parseDay, teamDayText, weekLabel, weekOf, weekSummary } from "../logic";
+
+export interface TeamHistory {
+  streak: TeamStreak;
+  badges: string[];
+  onTime: { onTime: number; days: number };
+  deadline: string;
+  freeDay: string;
+  joinedDay: string;
+}
 
 interface Props {
   tasks: Task[];
@@ -7,9 +16,10 @@ interface Props {
   stats: Record<string, DayStat>;
   today: string;
   streak: { current: number; best: number };
+  team?: TeamHistory | null;
 }
 
-export function HistoryView({ tasks, goals, stats, today, streak }: Props) {
+export function HistoryView({ tasks, goals, stats, today, streak, team }: Props) {
   const [range, setRange] = useState<7 | 30>(7);
   const days = Array.from({ length: range }, (_, i) => addDays(today, -i));
   const totalDone = days.reduce((n, d) => n + completedOn(tasks, d).length, 0);
@@ -20,9 +30,17 @@ export function HistoryView({ tasks, goals, stats, today, streak }: Props) {
       <div className="stat-cards">
         <div className="stat"><div className="num">🏆 {streak.current}</div><div className="label">day streak</div></div>
         <div className="stat"><div className="num">{streak.best}</div><div className="label">best streak</div></div>
-        <div className="stat"><div className="num">{totalDone}</div><div className="label">done, last {range} days</div></div>
+        {team
+          ? <div className="stat"><div className="num">{team.onTime.onTime}<small>/{team.onTime.days}</small></div><div className="label">on time this week</div></div>
+          : <div className="stat"><div className="num">{totalDone}</div><div className="label">done, last {range} days</div></div>}
       </div>
-      <p className="muted small">A streak counts days where you finished everything on your list.</p>
+      <p className="muted small">
+        {team
+          ? "Your streak counts check-outs in a row (days you finished everything). Your free day never breaks it, and one missed day a week is covered by a 🧊 freeze."
+          : "A streak counts days where you finished everything on your list."}
+      </p>
+
+      {team && <Badges earned={team.badges} />}
 
       <div className="seg">
         <button className={range === 7 ? "on" : ""} onClick={() => setRange(7)}>Week</button>
@@ -50,7 +68,8 @@ export function HistoryView({ tasks, goals, stats, today, streak }: Props) {
         {days.map((d) => {
           const done = completedOn(tasks, d);
           const s = stats[d];
-          if (!done.length && !s?.total) return null;
+          const inTeam = team && d >= team.joinedDay;
+          if (!done.length && !s?.total && !inTeam) return null;
           return (
             <li key={d}>
               <div className="day-head">
@@ -59,16 +78,37 @@ export function HistoryView({ tasks, goals, stats, today, streak }: Props) {
                   {s ? `${s.done}/${s.total}` : done.length}
                 </span>
               </div>
+              {inTeam && <div className="small team-day">{teamDayText(d, s, { today, freeDay: team!.freeDay, deadline: team!.deadline, streak: team!.streak })}</div>}
               {done.length > 0 ? (
                 <ul className="done-items">{done.map((t) => <li key={t.id}>✓ {t.title}</li>)}</ul>
-              ) : (
+              ) : s?.total ? (
                 <div className="muted small">Nothing finished</div>
-              )}
+              ) : null}
             </li>
           );
         })}
       </ul>
     </div>
+  );
+}
+
+function Badges({ earned }: { earned: string[] }) {
+  return (
+    <>
+      <h3 className="history-h">Badges · {earned.length} of {BADGES.length}</h3>
+      <div className="badge-grid">
+        {BADGES.map((b) => {
+          const on = earned.includes(b.id);
+          return (
+            <div key={b.id} className={`badge-tile ${on ? "on" : ""}`} title={b.how}>
+              <div className="badge-emoji">{b.emoji}</div>
+              <div className="badge-name">{b.name}</div>
+              {!on && <div className="badge-how">{b.how}</div>}
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 

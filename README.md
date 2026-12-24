@@ -103,6 +103,10 @@ A team has an overall team leader (👑), offices with their own team leaders (�
   with 3 or more missed check-ins in a row. Tap someone to see their lists.
 - **Team tab → Assigned:** assign a daily task or weekly goal to an office, everyone (overall leader only) or
   chosen people; see who has done it, or take it back.
+- **Streaks and badges (team members):** streaks count check-outs in a row; the free day never breaks one, and
+  one missed working day a week is covered by a freeze. History shows badges and each day's check-in and check-out.
+- **12-week goals:** Week tab → 12 weeks. Up to 5 goals, measured by number or by steps, with weekly actions
+  that appear in This week until the 12 weeks end.
 - Who can do what is enforced by [`firestore.rules`](firestore.rules), not only by the app. To test the rules (needs Java):
 
   ```bash

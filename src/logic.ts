@@ -237,6 +237,10 @@ export interface Goal {
   assignedBy?: string;
   fromLabel?: string;
   teamId?: string;
+  /** A weekly action of a 12-week goal: which goal, and the last week (Monday) it repeats in. */
+  bigGoalId?: string;
+  bigGoalTitle?: string;
+  endWeek?: string;
 }
 
 /** Monday of the week containing this day. */
@@ -256,6 +260,7 @@ export function isGoalDone(g: Goal, week: string): boolean {
 /** Is the goal on this week's list? Unfinished one-off goals carry over to later weeks. */
 export function isGoalInWeek(g: Goal, week: string): boolean {
   if (g.weekStart > week) return false;
+  if (g.endWeek && week > g.endWeek) return false;
   if (g.repeat) return true;
   return g.doneWeek === null || g.doneWeek === week;
 }
@@ -286,7 +291,7 @@ export function weekView(goals: Goal[], week: string): WeekView {
 /** For History: what each past week looked like. One-off goals count in every week they were open. */
 export function weekSummary(goals: Goal[], week: string): { total: number; done: Goal[] } {
   const on = goals.filter((g) =>
-    g.weekStart <= week && (g.repeat || g.doneWeek === null || g.doneWeek >= week));
+    g.weekStart <= week && !(g.endWeek && week > g.endWeek) && (g.repeat || g.doneWeek === null || g.doneWeek >= week));
   return { total: on.length, done: sortGoals(on.filter((g) => (g.repeat ? (g.counts?.[week] ?? 0) >= g.target : g.doneWeek === week))) };
 }
 
@@ -364,6 +369,10 @@ export interface MemberStatus {
   streak: number;
   goalsTotal: number;
   goalsDone: number;
+  /** On-time check-ins this week, out of the working days so far. */
+  onTimeWeek?: number;
+  workDaysWeek?: number;
+  badges?: string[];
   updatedAt: number;
 }
 
@@ -411,4 +420,175 @@ export function checkInReminders(now: Date, deadline: string, freeDay: string, c
     out.push(at);
   }
   return out;
+}
+
+// ---------- Team streaks, on-time check-ins and badges ----------
+
+export interface TeamStreak {
+  current: number;
+  best: number;
+  /** Days covered by the weekly streak freeze. */
+  freezes: string[];
+  /** Working days that count as missed (no check-out and no freeze). */
+  missed: string[];
+}
+
+/**
+ * Streaks for team members: consecutive check-outs. Free days and days with no tasks don't count either
+ * way. One missed working day per week (Monday to Sunday) is covered by a freeze; a second one breaks
+ * the streak. Today only counts once it's checked out. Counted from the day they joined.
+ */
+export function teamStreak(stats: Record<string, DayStat>, today: string, freeDay: string, joinedDay: string): TeamStreak {
+  const start = joinedDay > addDays(today, -400) ? joinedDay : addDays(today, -400);
+  let run = 0, best = 0;
+  const freezes: string[] = [], missed: string[] = [];
+  const frozenWeeks = new Set<string>();
+  for (let d = start; d <= today; d = addDays(d, 1)) {
+    const s = stats[d];
+    if (s?.checkOutAt) {
+      best = Math.max(best, ++run);
+    } else if (d === today || isFreeDay(d, freeDay) || (s && s.total === 0)) {
+      // in progress, free day, or nothing to do: neither way
+    } else if (!frozenWeeks.has(weekOf(d))) {
+      frozenWeeks.add(weekOf(d));
+      freezes.push(d);
+    } else {
+      missed.push(d);
+      run = 0;
+    }
+  }
+  return { current: run, best, freezes, missed };
+}
+
+/** On-time check-ins this week, out of the working days so far (today counts once it's checked in or past the deadline). */
+export function onTimeThisWeek(stats: Record<string, DayStat>, today: string, freeDay: string, deadline: string, joinedDay: string, now = new Date()) {
+  let onTime = 0, days = 0;
+  for (let d = weekOf(today); d <= today; d = addDays(d, 1)) {
+    if (d < joinedDay || isFreeDay(d, freeDay)) continue;
+    const s = stats[d];
+    if (d === today && !s?.checkInAt && !isLate(now.getTime(), deadline)) continue;
+    days++;
+    if (s?.checkInAt && !isLate(s.checkInAt, deadline)) onTime++;
+  }
+  return { onTime, days };
+}
+
+export interface Badge { id: string; emoji: string; name: string; how: string }
+
+export const BADGES: Badge[] = [
+  { id: "first", emoji: "🌱", name: "First check-out", how: "Finish all your tasks for a day" },
+  { id: "week", emoji: "📅", name: "First week", how: "Check out on every working day of a week" },
+  { id: "streak5", emoji: "🔥", name: "5-day streak", how: "5 check-outs in a row" },
+  { id: "streak10", emoji: "⚡", name: "10-day streak", how: "10 check-outs in a row" },
+  { id: "streak30", emoji: "🏆", name: "30-day consistency", how: "30 check-outs in a row" },
+  { id: "tasks100", emoji: "💯", name: "100 tasks", how: "Complete 100 tasks in total" },
+  { id: "goals", emoji: "🎯", name: "Weekly goal achiever", how: "Finish all your weekly goals in a week" },
+  { id: "comeback", emoji: "💪", name: "Comeback", how: "Check out again the day after missing one" },
+];
+
+export function tasksCompleted(tasks: Task[]): number {
+  return tasks.reduce((n, t) => n + (isRepeating(t) ? t.doneDates.length : t.done ? 1 : 0), 0);
+}
+
+/** The badges a team member has earned, from their history. */
+export function earnedBadges(p: {
+  stats: Record<string, DayStat>; tasks: Task[]; goals: Goal[]; today: string; freeDay: string; joinedDay: string; streak: TeamStreak;
+}): string[] {
+  const { stats, today, freeDay, joinedDay, streak } = p;
+  const out = new Set<string>();
+  const outDays = Object.keys(stats).filter((d) => d >= joinedDay && stats[d].checkOutAt).sort();
+  if (outDays.length) out.add("first");
+  if (streak.best >= 5) out.add("streak5");
+  if (streak.best >= 10) out.add("streak10");
+  if (streak.best >= 30) out.add("streak30");
+  if (tasksCompleted(p.tasks) >= 100) out.add("tasks100");
+  // A full week: every working day of a Monday-to-Sunday week checked out (the week must be over, or done).
+  for (let w = weekOf(joinedDay) < joinedDay ? addDays(weekOf(joinedDay), 7) : weekOf(joinedDay); w <= today; w = addDays(w, 7)) {
+    let ok = true, any = false;
+    for (let i = 0; i < 7 && ok; i++) {
+      const d = addDays(w, i);
+      if (isFreeDay(d, freeDay)) continue;
+      if (stats[d]?.checkOutAt) any = true;
+      else ok = false;
+    }
+    if (ok && any) { out.add("week"); break; }
+  }
+  // Weekly goals: a week since joining with goals, all done.
+  for (let w = weekOf(joinedDay); w <= weekOf(today); w = addDays(w, 7)) {
+    const s = weekSummary(p.goals, w);
+    if (s.total > 0 && s.done.length >= s.total) { out.add("goals"); break; }
+  }
+  // Comeback: a check-out on the working day after a missed one.
+  const missed = new Set(streak.missed.concat(streak.freezes));
+  for (const d of outDays) {
+    let prev = addDays(d, -1);
+    while (isFreeDay(prev, freeDay) || (stats[prev] && stats[prev].total === 0 && !stats[prev].checkOutAt)) prev = addDays(prev, -1);
+    if (missed.has(prev)) { out.add("comeback"); break; }
+  }
+  return BADGES.map((b) => b.id).filter((id) => out.has(id));
+}
+
+// ---------- 12-week goals ----------
+
+export interface Cycle {
+  id: string;
+  /** Monday the 12 weeks start. */
+  start: string;
+  createdAt: number;
+}
+
+export interface BigGoal {
+  id: string;
+  cycleId: string;
+  title: string;
+  why: string;
+  mode: "number" | "steps";
+  target: number;
+  /** By number: what's counted ("clients"). */
+  unit?: string;
+  current: number;
+  steps: { id: string; title: string; done: boolean }[];
+  order: number;
+  createdAt: number;
+}
+
+export const CYCLE_WEEKS = 12;
+export const MAX_BIG_GOALS = 5;
+
+export const cycleEnd = (c: Cycle) => addDays(c.start, CYCLE_WEEKS * 7 - 1);
+/** Week number 1..12 (13+ once it's over). */
+export const cycleWeek = (c: Cycle, today: string) => Math.floor(daysBetween(c.start, today) / 7) + 1;
+/** How much of the 12 weeks has passed, 0..1 (counting today). */
+export const cycleElapsed = (c: Cycle, today: string) => Math.min(1, Math.max(0, (daysBetween(c.start, today) + 1) / (CYCLE_WEEKS * 7)));
+export const cycleOver = (c: Cycle, today: string) => today > cycleEnd(c);
+
+export function bigProgress(g: BigGoal): number {
+  if (g.mode === "number") return g.target > 0 ? Math.min(1, g.current / g.target) : 0;
+  return g.steps.length ? g.steps.filter((s) => s.done).length / g.steps.length : 0;
+}
+
+export type Track = "on" | "slight" | "behind" | "done";
+
+/** On track if progress keeps up with time; slightly behind within 70% of it; otherwise behind. */
+export function trackOf(progress: number, elapsed: number): Track {
+  if (progress >= 1) return "done";
+  if (progress >= elapsed) return "on";
+  if (progress >= elapsed * 0.7) return "slight";
+  return "behind";
+}
+
+/** One day of a team member's check-in history, as text: "✅ In 8:42 AM · 🏁 Out 5:10 PM", "🧊 Freeze used", … */
+export function teamDayText(d: string, s: DayStat | undefined, p: { today: string; freeDay: string; deadline: string; streak: TeamStreak }): string {
+  const parts: string[] = [];
+  if (s?.checkInAt) parts.push(`${isLate(s.checkInAt, p.deadline) ? "🟠 Late" : "✅ In"} ${clockLabel(s.checkInAt)}`);
+  if (s?.checkOutAt) parts.push(`🏁 Out ${clockLabel(s.checkOutAt)}`);
+  if (s?.checkInAt && !s.checkOutAt && d !== p.today && !isFreeDay(d, p.freeDay)) {
+    parts.push(p.streak.freezes.includes(d) ? "🧊 Freeze used" : "not finished");
+  }
+  if (parts.length) return parts.join(" · ");
+  if (isFreeDay(d, p.freeDay)) return "🌴 Free day";
+  if (d === p.today) return "⏳ Not checked in yet";
+  if (s && s.total === 0) return "Nothing planned";
+  if (p.streak.freezes.includes(d)) return "🧊 Freeze used";
+  return "❌ Missed";
 }

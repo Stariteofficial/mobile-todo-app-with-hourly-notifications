@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import {
-  addDays, checkState, clockLabel, dayView, isFreeDay, isGoalDone, isLate, goalProgress, parseDay, repeatLabel, isRepeating, weekOf, weekView,
-  MemberStatus, Task,
+  BADGES, addDays, checkState, dayKey, dayView, earnedBadges, isGoalDone, goalProgress, onTimeThisWeek, parseDay, repeatLabel, isRepeating,
+  teamDayText, teamStreak, weekOf, weekView, MemberStatus, Task,
 } from "../../logic";
+import { TwelveWeeks } from "../TwelveWeeks";
 import { useData } from "../../store";
 import { Member, TeamState, badgeFor, openExternal, useContact, whatsappLink } from "../../team";
 import { initials, missedFor, stateText } from "./Dashboard";
@@ -21,7 +22,11 @@ export function MemberDay({ t, m, status, today, onBack }: { t: TeamState; m: Me
   const office = t.offices.find((o) => o.id === m.officeId);
   const pct = view.total ? Math.round((view.doneCount / view.total) * 100) : 0;
 
-  const joined = dayKeyOf(m.joinedAt);
+  const joined = dayKey(new Date(m.joinedAt));
+  const ts = useMemo(() => teamStreak(data.stats, today, m.freeDay, joined), [data.stats, today, m.freeDay, joined]);
+  const badges = useMemo(() => earnedBadges({ stats: data.stats, tasks: data.tasks, goals: data.goals, today, freeDay: m.freeDay, joinedDay: joined, streak: ts }),
+    [data.stats, data.tasks, data.goals, today, m.freeDay, joined, ts]);
+  const onTime = onTimeThisWeek(data.stats, today, m.freeDay, deadline, joined);
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, -i)).filter((d) => d >= joined);
 
   return (
@@ -40,6 +45,17 @@ export function MemberDay({ t, m, status, today, onBack }: { t: TeamState; m: Me
       </div>
       {phone && (
         <button onClick={() => openExternal(whatsappLink(`Hi ${m.name.split(" ")[0]}, `, phone))}>💬 WhatsApp {m.name.split(" ")[0]}</button>
+      )}
+
+      <div className="stat-cards md-stats">
+        <div className="stat"><div className="num">🏆 {ts.current}</div><div className="label">streak (best {ts.best})</div></div>
+        <div className="stat"><div className="num">{onTime.onTime}<small>/{onTime.days}</small></div><div className="label">on time this week</div></div>
+        <div className="stat"><div className="num">{badges.length}<small>/{BADGES.length}</small></div><div className="label">badges</div></div>
+      </div>
+      {badges.length > 0 && (
+        <div className="badges-row" title={badges.map((b) => BADGES.find((x) => x.id === b)!.name).join(", ")}>
+          {badges.map((b) => { const x = BADGES.find((y) => y.id === b)!; return <span key={b} className="badge">{x.emoji} {x.name}</span>; })}
+        </div>
       )}
 
       <h2>Today · {view.doneCount} of {view.total} done</h2>
@@ -70,14 +86,8 @@ export function MemberDay({ t, m, status, today, onBack }: { t: TeamState; m: Me
       <div className="card-group">
         {days.map((d) => {
           const s = data.stats[d];
-          const free = isFreeDay(d, m.freeDay);
           const label = parseDay(d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-          let text: string;
-          if (s?.checkOutAt) text = `🏁 Checked out ${clockLabel(s.checkOutAt)}${s.checkInAt ? ` · in ${clockLabel(s.checkInAt)}${isLate(s.checkInAt, deadline) ? " (late)" : ""}` : ""}`;
-          else if (s?.checkInAt) text = `${isLate(s.checkInAt, deadline) ? "🟠 Late check-in" : "✅ Checked in"} ${clockLabel(s.checkInAt)}`;
-          else if (d === today) text = free ? "🌴 Free day" : "⏳ Not checked in yet";
-          else if (free) text = "🌴 Free day";
-          else text = "❌ Missed";
+          const text = teamDayText(d, s, { today, freeDay: m.freeDay, deadline, streak: ts });
           return (
             <div className="row" key={d}>
               <span className="small nowrap">{label}</span>
@@ -86,12 +96,14 @@ export function MemberDay({ t, m, status, today, onBack }: { t: TeamState; m: Me
           );
         })}
       </div>
+      <h2>12-week goals</h2>
+      <TwelveWeeks uid={m.uid} goals={data.goals} today={today} readOnly />
+
       <p className="muted small">You can see {m.name.split(" ")[0]}'s lists but not change them.</p>
     </div>
   );
 }
 
-const dayKeyOf = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 function RoRow({ task, done }: { task: Task; done: boolean }) {
   return (

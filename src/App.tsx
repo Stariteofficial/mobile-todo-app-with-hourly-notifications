@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { User } from "firebase/auth";
 import { configured } from "./firebase";
-import { MemberStatus, activeOn, autoCheck, dayView, isFreeDay, lastCheckIn, streaks, weekLabel, weekOf, weekView } from "./logic";
+import {
+  MemberStatus, activeOn, autoCheck, dayKey, dayView, earnedBadges, isFreeDay, lastCheckIn, onTimeThisWeek, streaks, teamStreak, weekLabel,
+  weekOf, weekView,
+} from "./logic";
 import { ADD_EVENT, ADD_GOAL_EVENT, JOIN_EVENT, PENDING_JOIN, updateWidget } from "./widget";
 import { WeekView } from "./components/WeekView";
 import { QUOTES_CHANGED } from "./quotes";
@@ -50,6 +53,7 @@ function Main({ user }: { user: User }) {
   const led = officesLedBy(team.me, team.offices).map((o) => o.id);
   const waiting = leader ? team.members.filter((m) => m.status === "pending" && led.includes(m.officeId ?? "")).length : 0;
   // Opened from a team invite link: go straight to Settings → Team.
+  const [weekMode, setWeekMode] = useState<"week" | "twelve">("week");
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(PENDING_JOIN) ? "settings" : "today"));
   const tabs: Tab[] = leader ? ["today", "week", "team", "history", "settings"] : ["today", "week", "history", "settings"];
   // Lost the leader role while on the Team tab.
@@ -62,7 +66,20 @@ function Main({ user }: { user: User }) {
     return () => window.removeEventListener(QUOTES_CHANGED, bump);
   }, []);
   const view = useMemo(() => dayView(data.tasks, today), [data.tasks, today]);
-  const streak = useMemo(() => streaks(data.stats, today), [data.stats, today]);
+  // Team members in an office check in and out each day.
+  const inOffice = team.me?.status === "active" && !!team.me.officeId;
+  const deadline = team.team?.checkInDeadline ?? "12:00";
+  const freeDay = team.me?.freeDay ?? "none";
+  const todayStat = data.stats[today];
+  const checkedInToday = !!todayStat?.checkInAt;
+  const joinedDay = team.me ? dayKey(new Date(team.me.joinedAt)) : today;
+  const plainStreak = useMemo(() => streaks(data.stats, today), [data.stats, today]);
+  // In a team, streaks count check-outs, with the free day and a weekly freeze.
+  const tStreak = useMemo(() => (inOffice ? teamStreak(data.stats, today, freeDay, joinedDay) : null), [inOffice, data.stats, today, freeDay, joinedDay]);
+  const streak = tStreak ? { current: tStreak.current, best: tStreak.best } : plainStreak;
+  const badges = useMemo(() => (tStreak ? earnedBadges({ stats: data.stats, tasks: data.tasks, goals: data.goals, today, freeDay, joinedDay, streak: tStreak }) : []),
+    [tStreak, data.stats, data.tasks, data.goals, today, freeDay, joinedDay]);
+  const onTime = inOffice ? onTimeThisWeek(data.stats, today, freeDay, deadline, joinedDay) : null;
   const week = weekOf(today);
   const wv = useMemo(() => weekView(data.goals, week), [data.goals, week]);
 
@@ -71,12 +88,6 @@ function Main({ user }: { user: User }) {
     permissionState().then((p) => { if (p === "prompt") requestPermission(); });
   }, []);
 
-  // Team members in an office check in and out each day.
-  const inOffice = team.me?.status === "active" && !!team.me.officeId;
-  const deadline = team.team?.checkInDeadline ?? "12:00";
-  const freeDay = team.me?.freeDay ?? "none";
-  const todayStat = data.stats[today];
-  const checkedInToday = !!todayStat?.checkInAt;
 
   // Keep hourly reminders (and the check-in reminder) in step with the list.
   useEffect(() => {
@@ -128,25 +139,26 @@ function Main({ user }: { user: User }) {
     const st: MemberStatus = {
       day: today, officeId: team.me!.officeId, total: view.total, done: view.doneCount,
       checkInAt: todayStat?.checkInAt ?? null, checkOutAt: todayStat?.checkOutAt ?? null,
-      lastCheckInDay: lastCheckIn(data.stats), streak: streak.current, goalsTotal: wv.total, goalsDone: wv.doneCount, updatedAt: 0,
+      lastCheckInDay: lastCheckIn(data.stats), streak: streak.current, goalsTotal: wv.total, goalsDone: wv.doneCount,
+      onTimeWeek: onTime?.onTime ?? 0, workDaysWeek: onTime?.days ?? 0, badges, updatedAt: 0,
     };
     const key = JSON.stringify(st);
     if (key === lastStatus.current) return;
     lastStatus.current = key;
     saveStatus(team.teamId, uid, { ...st, updatedAt: Date.now() }).catch(() => { lastStatus.current = ""; });
-  }, [data.loaded, inOffice, team.teamId, team.me, today, view.total, view.doneCount, todayStat, data.stats, streak.current, wv.total, wv.doneCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data.loaded, inOffice, team.teamId, team.me, today, view.total, view.doneCount, todayStat, data.stats, streak.current, wv.total, wv.doneCount, onTime?.onTime, onTime?.days, badges]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="app">
       <header className="top">
         <div>
-          <h1>{tab === "today" ? "Today" : tab === "week" ? "This week" : tab === "team" ? "Team" : tab === "history" ? "History" : "Settings"}</h1>
+          <h1>{tab === "today" ? "Today" : tab === "week" ? (weekMode === "twelve" ? "12-week goals" : "This week") : tab === "team" ? "Team" : tab === "history" ? "History" : "Settings"}</h1>
           <div className="sub">
-            {tab === "team" ? team.team?.name ?? "" : tab === "week" ? weekLabel(week) : new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+            {tab === "team" ? team.team?.name ?? "" : tab === "week" ? (weekMode === "twelve" ? "Up to 5 goals, step by step" : weekLabel(week)) : new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
           </div>
         </div>
         {streak.current > 0 && (
-          <button className="streak" onClick={() => setTab("history")} title="Streak: days in a row with everything done">
+          <button className="streak" onClick={() => setTab("history")} title={inOffice ? "Streak: check-outs in a row" : "Streak: days in a row with everything done"}>
             🏆 {streak.current}
           </button>
         )}
@@ -157,9 +169,10 @@ function Main({ user }: { user: User }) {
           <TodayView uid={uid} tasks={data.tasks} view={view} today={today} settings={data.settings} loaded={data.loaded}
             checkIn={inOffice ? { stat: todayStat, deadline, freeDay: isFreeDay(today, freeDay) } : null} />
         )}
-        {tab === "week" && <WeekView uid={uid} goals={data.goals} week={week} settings={data.settings} />}
+        {tab === "week" && <WeekView uid={uid} goals={data.goals} week={week} settings={data.settings} today={today} mode={weekMode} setMode={setWeekMode} />}
         {tab === "team" && leader && <TeamView uid={uid} t={team} today={today} />}
-        {tab === "history" && <HistoryView tasks={data.tasks} goals={data.goals} stats={data.stats} today={today} streak={streak} />}
+        {tab === "history" && <HistoryView tasks={data.tasks} goals={data.goals} stats={data.stats} today={today} streak={streak}
+          team={tStreak ? { streak: tStreak, badges, onTime: onTime!, deadline, freeDay, joinedDay } : null} />}
         {tab === "settings" && <SettingsView uid={uid} user={user} settings={data.settings} tasks={data.tasks} team={team} />}
       </main>
 

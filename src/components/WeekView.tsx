@@ -5,15 +5,19 @@ import { playAllDone, playTick } from "../sound";
 import { quoteOn } from "../quotes";
 import { QuoteCard } from "./QuoteCard";
 import { ADD_GOAL_EVENT } from "../widget";
+import { TwelveWeeks } from "./TwelveWeeks";
 
 interface Props {
   uid: string;
   goals: Goal[];
   week: string;
   settings: Settings;
+  today: string;
+  mode: "week" | "twelve";
+  setMode: (m: "week" | "twelve") => void;
 }
 
-export function WeekView({ uid, goals, week }: Props) {
+export function WeekView({ uid, goals, week, today, mode, setMode }: Props) {
   const view = weekView(goals, week);
   const pct = view.total ? Math.round((view.doneCount / view.total) * 100) : 0;
   const remaining = view.total - view.doneCount;
@@ -26,8 +30,17 @@ export function WeekView({ uid, goals, week }: Props) {
     stepGoal(uid, g, week, by);
   }
 
+  const switcher = (
+    <div className="seg week-switch">
+      <button className={mode === "week" ? "on" : ""} onClick={() => setMode("week")}>This week</button>
+      <button className={mode === "twelve" ? "on" : ""} onClick={() => setMode("twelve")}>12 weeks</button>
+    </div>
+  );
+  if (mode === "twelve") return <div className="week">{switcher}<TwelveWeeks uid={uid} goals={goals} today={today} /></div>;
+
   return (
     <div className="week">
+      {switcher}
       <AddGoal uid={uid} week={week} nextOrder={Math.max(0, ...goals.map((g) => g.order)) + 1} />
 
       {view.total > 0 ? (
@@ -170,10 +183,11 @@ function GoalRow({ uid, goal, week, onStep }: { uid: string; goal: Goal; week: s
           else setEditing(true);
         }}>
           <div className="task-title">{goal.title}</div>
-          {(goal.repeat || carried > 0 || goal.assignedBy) && (
+          {(goal.repeat || carried > 0 || goal.assignedBy || goal.bigGoalId) && (
             <div className="badges">
               {goal.assignedBy && <span className="badge from">From {goal.fromLabel}</span>}
-              {goal.repeat && <span className="badge">↻ Every week</span>}
+              {goal.bigGoalId && <span className="badge">🗓️ {goal.bigGoalTitle}</span>}
+              {goal.repeat && !goal.bigGoalId && <span className="badge">↻ Every week</span>}
               {carried > 0 && <span className="badge warn">carried over {carried === 1 ? "from last week" : `${carried} weeks`}</span>}
             </div>
           )}

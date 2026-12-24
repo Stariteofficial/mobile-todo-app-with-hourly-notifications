@@ -61,6 +61,13 @@ export function Dashboard({ t, office, members, statuses, today, onOpen }: {
               <span className="member-name">
                 {m.name} {badge && <span className="badge">{badge}</span>}
                 <div className={`small state-${st}`}>{stateText(st, s)}</div>
+                {s && (s.workDaysWeek || s.goalsTotal) ? (
+                  <div className="small muted">
+                    {s.workDaysWeek ? `On time ${s.onTimeWeek ?? 0}/${s.workDaysWeek} this week` : ""}
+                    {s.workDaysWeek && s.goalsTotal ? " · " : ""}
+                    {s.goalsTotal ? `🎯 ${s.goalsDone}/${s.goalsTotal} goals` : ""}
+                  </div>
+                ) : null}
               </span>
               <span className="dash-nums">
                 {fresh && s!.total > 0 ? <b>{s!.done}/{s!.total}</b> : <span className="muted">–</span>}

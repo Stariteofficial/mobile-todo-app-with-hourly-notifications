@@ -306,3 +306,52 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
 .done-by li { margin: 3px 0; }
 .nowrap { white-space: nowrap; }
 .right { text-align: right; }
+
+/* Badges and streak history */
+.badge-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.badge-tile { background: var(--card); border-radius: 12px; padding: 10px 4px; text-align: center; box-shadow: var(--shadow); }
+.badge-tile:not(.on) .badge-emoji { filter: grayscale(1); opacity: 0.35; }
+.badge-emoji { font-size: 26px; line-height: 1.2; }
+.badge-name { font-size: 11px; font-weight: 600; line-height: 1.2; margin-top: 3px; }
+.badge-tile:not(.on) .badge-name { color: var(--muted); }
+.badge-how { font-size: 10px; color: var(--muted); line-height: 1.2; margin-top: 2px; }
+.team-day { margin: 2px 0 4px; }
+.badges-row { display: flex; gap: 4px; flex-wrap: wrap; font-size: 18px; }
+
+/* 12-week goals */
+.seg.week-switch { display: flex; margin: 0 0 12px; }
+.seg.week-switch button { flex: 1; }
+.cycle-card { background: var(--card); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); margin-bottom: 14px; }
+.cycle-card p { margin: 8px 0 0; }
+.cycle-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 17px; }
+.cycle-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.bar.grey > div { background: var(--muted); }
+.big-goal {
+  display: block; width: 100%; text-align: left; background: var(--card); border: 0; border-radius: 14px; padding: 12px 14px;
+  box-shadow: var(--shadow); margin-bottom: 10px; color: inherit;
+}
+.big-goal:disabled { opacity: 1; cursor: default; }
+.big-goal .bar { margin: 8px 0 6px; }
+.bg-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.bg-top h2 { margin: 0; font-size: 21px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.bg-pct { color: var(--accent); font-weight: 700; }
+.bg-pct.big { font-size: 28px; }
+.bg-bottom { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.track { font-weight: 600; }
+.track.on, .track.done { color: var(--good); }
+.track.slight { color: var(--warn); }
+.track.behind { color: var(--danger); }
+.bg-head { margin-bottom: 6px; }
+.bg-head p { margin: 4px 0 10px; }
+.bg-head .bar { margin-top: 6px; }
+.twelve .section-title { margin-top: 18px; }
+.number-progress { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: center; }
+.number-progress > button { width: 52px; height: 52px; font-size: 24px; padding: 0; border-radius: 50%; }
+.number-progress input { width: 110px; text-align: center; font-size: 26px; font-weight: 700; }
+.inline-add { margin-top: 8px; }
+.inline-add select { padding: 8px; }
+.inline.left { justify-content: flex-start; }
+.num-input { width: 80px; }
+.unit-input { flex: 1; min-width: 100px; }
+.center-actions { justify-content: center; flex-wrap: wrap; }
+.md-stats { margin: 12px 0 8px; }

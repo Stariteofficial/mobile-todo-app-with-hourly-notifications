@@ -258,7 +258,7 @@ Two moments each day, like the paper routine:
 
 ## Phases
 
-**Progress:** Phases 1 and 2 are built. Members join with a link or code from the download page
+**Progress:** Phases 1, 2 and 3 are built. Members join with a link or code from the download page
 (daily-todo-5ec5d.web.app); app files are in the public `lumitrack-downloads` repository.
 Phase 2 notes: a member's dashboard status updates when they open LumiTrack (or tick from a widget or
 notification), while missed check-ins are worked out from their last check-in, so they count even if
