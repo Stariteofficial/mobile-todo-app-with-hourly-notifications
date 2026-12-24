@@ -83,8 +83,10 @@ jobs:
           ACCESS_TOKEN=$(gcloud auth print-access-token) PROJECT_ID=$(jq -r .projects.default .firebaserc) node scripts/deploy-site.mjs
           rm -f "$RUNNER_TEMP/sa.json"
 
+  # Publishes whatever was built, so a busy or failed Mac (or Windows) build doesn't hold back the rest.
   release:
     needs: [android, windows, mac]
+    if: ${{ always() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -92,7 +94,7 @@ jobs:
       - name: Publish release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release create "v${VERSION_NAME}" *.apk *.exe *.dmg \
+          gh release create "v${VERSION_NAME}" $(ls *.apk *.exe *.dmg 2>/dev/null) \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "LumiTrack ${VERSION_NAME}" \
             --notes "Android: download the .apk on your phone and open it. Windows: run the .exe installer. Mac: open the .dmg and drag LumiTrack to Applications (see the README for the one-time approval)."
@@ -103,7 +105,9 @@ jobs:
         run: |
           if [ -z "$GH_TOKEN" ]; then echo "DOWNLOADS_TOKEN isn't set; skipping the public downloads."; exit 0; fi
           mkdir pub
-          cp *.apk pub/LumiTrack.apk; cp *.exe pub/LumiTrack-Setup.exe; cp *.dmg pub/LumiTrack-mac.dmg
+          cp *.apk pub/LumiTrack.apk
+          if ls *.exe >/dev/null 2>&1; then cp *.exe pub/LumiTrack-Setup.exe; fi
+          if ls *.dmg >/dev/null 2>&1; then cp *.dmg pub/LumiTrack-mac.dmg; fi
           # A release needs a commit: give an empty repository its first file.
           if ! gh api "repos/$REPO/commits?per_page=1" >/dev/null 2>&1; then
             printf '# LumiTrack downloads\n\nGet LumiTrack from the download page: https://daily-todo-5ec5d.web.app\n' | base64 -w0 > readme.b64
