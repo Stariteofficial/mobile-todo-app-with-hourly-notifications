@@ -201,7 +201,14 @@ Two moments each day, like the paper routine:
   "Happy birthday Ada! 🎉 Wishing you a wonderful year ahead." already typed (if the member added a number).
 - The birthday person sees their own card with confetti: "Happy birthday, Ada! 🎉 The whole Luminary Team is
   celebrating you today."
-- The Upcoming list shows birthdays in the next 7 days.
+- **🎉 Celebrate** button on the card: anyone can tap it once. The birthday person sees "14 people celebrated
+  you today 🎉". No chat.
+- The birthday person also gets one notification at 8 AM on the day, scheduled by their own phone.
+- **Upcoming birthdays (leaders only):** the leaders' Upcoming list shows birthdays in the next 7 days, for example
+  "🎂 Ada Bello, Thursday", so they can plan something. Mr. Alalade sees both offices; each office team leader sees
+  their own office. Members don't see upcoming birthdays, only the card on the day.
+- Birthdays on 29 February show on 28 February in non-leap years. Birthdays don't affect streaks, check-ins or the
+  leaderboard.
 - No server or paid plan needed: each app checks the saved birthdays against today's date when opened.
 
 ## Badges
