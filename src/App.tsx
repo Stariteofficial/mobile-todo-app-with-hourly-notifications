@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { User } from "firebase/auth";
 import { configured } from "./firebase";
 import { activeOn, dayView, streaks, weekLabel, weekOf, weekView } from "./logic";
-import { ADD_EVENT, ADD_GOAL_EVENT, updateWidget } from "./widget";
+import { ADD_EVENT, ADD_GOAL_EVENT, JOIN_EVENT, PENDING_JOIN, updateWidget } from "./widget";
 import { WeekView } from "./components/WeekView";
 import { QUOTES_CHANGED } from "./quotes";
 import { useData, useToday, useUser, saveDayStat } from "./store";
@@ -49,7 +49,8 @@ function Main({ user }: { user: User }) {
   const leader = isLeader(team.me);
   const led = officesLedBy(team.me, team.offices).map((o) => o.id);
   const waiting = leader ? team.members.filter((m) => m.status === "pending" && led.includes(m.officeId ?? "")).length : 0;
-  const [tab, setTab] = useState<Tab>("today");
+  // Opened from a team invite link: go straight to Settings → Team.
+  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(PENDING_JOIN) ? "settings" : "today"));
   const tabs: Tab[] = leader ? ["today", "week", "team", "history", "settings"] : ["today", "week", "history", "settings"];
   // Lost the leader role while on the Team tab.
   useEffect(() => { if (tab === "team" && team.loaded && !leader) setTab("today"); }, [tab, team.loaded, leader]);
@@ -92,11 +93,14 @@ function Main({ user }: { user: User }) {
       setTimeout(() => document.querySelector<HTMLInputElement>(".add-row input")?.focus(), 150);
     };
     const onAddGoal = () => setTab("week");
+    const onJoin = () => setTab("settings");
+    window.addEventListener(JOIN_EVENT, onJoin);
     window.addEventListener(ADD_EVENT, onAdd);
     window.addEventListener(ADD_GOAL_EVENT, onAddGoal);
     return () => {
       window.removeEventListener(ADD_EVENT, onAdd);
       window.removeEventListener(ADD_GOAL_EVENT, onAddGoal);
+      window.removeEventListener(JOIN_EVENT, onJoin);
     };
   }, []);
 

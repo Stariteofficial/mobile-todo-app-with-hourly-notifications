@@ -6,6 +6,7 @@ import {
   updateDoc, writeBatch,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { firebaseConfig } from "./firebase-config";
 
 export type Role = "owner" | "leader" | "member";
 export type FreeDay = "sat" | "sun" | "none";
@@ -70,6 +71,9 @@ export interface Profile {
 }
 
 export const LEADER_INVITE_DAYS = 7;
+/** The download and join web page (Firebase Hosting). */
+export const SITE = `https://${firebaseConfig.projectId}.web.app`;
+export const joinLink = (code: string) => `${SITE}/join/${code}`;
 
 const teamRef = (t: string) => doc(db, "teams", t);
 const officesCol = (t: string) => collection(db, "teams", t, "offices");
@@ -350,14 +354,16 @@ export function setRole(teamId: string, uid: string, role: "leader" | "member", 
 
 export function memberInviteText(team: Team, office: Office, code: string) {
   return `You're invited to join ${team.name} · ${office.name} on LumiTrack.\n\n` +
-    `1. Install the LumiTrack app.\n2. Open it and go to Settings → Join a team.\n3. Enter this code: ${code}\n\n` +
+    `Tap this link to install the app and join:\n${joinLink(code)}\n\n` +
+    `Or, in the app, go to Settings → Team → Join a team and enter this code: ${code}\n\n` +
     `Your request will be approved by ${office.leaderTitle} or ${team.ownerName}.`;
 }
 
 export function leaderInviteText(team: Team, office: Office, code: string) {
   return `You're invited to be ${office.leaderTitle} in ${team.name} on LumiTrack.\n\n` +
-    `1. Install the LumiTrack app.\n2. Open it and go to Settings → Join a team.\n3. Enter this code: ${code}\n\n` +
-    `This code works once and expires in ${LEADER_INVITE_DAYS} days.`;
+    `Tap this link to install the app and join:\n${joinLink(code)}\n\n` +
+    `Or, in the app, go to Settings → Team → Join a team and enter this code: ${code}\n\n` +
+    `This invite is just for you. It works once and expires in ${LEADER_INVITE_DAYS} days.`;
 }
 
 /** A WhatsApp link that opens a chat picker (or a chat with `phone`) with the text typed in. */

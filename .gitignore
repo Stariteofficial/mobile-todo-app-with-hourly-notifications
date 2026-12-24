@@ -9,3 +9,7 @@ release/
 *.jks
 .env
 .env.*
+
+# Downloads copied into the web page at deploy time
+site/LumiTrack.apk
+site/version.json

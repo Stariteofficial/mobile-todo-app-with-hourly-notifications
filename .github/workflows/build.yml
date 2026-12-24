@@ -65,6 +65,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: "release/*.dmg" }
 
+  # Puts the download and join pages (site/) and the newest APK on Firebase Hosting, and publishes
+  # firestore.rules. Runs only once the FIREBASE_SERVICE_ACCOUNT secret is set (see the README).
+  website:
+    needs: [android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android, path: apk }
+      - name: Deploy to Firebase Hosting
+        env: { SA: "${{ secrets.FIREBASE_SERVICE_ACCOUNT }}" }
+        run: |
+          if [ -z "$SA" ]; then echo "FIREBASE_SERVICE_ACCOUNT isn't set; skipping the website."; exit 0; fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          cp apk/*.apk site/LumiTrack.apk
+          size=$(( ($(stat -c %s site/LumiTrack.apk) + 524288) / 1048576 ))
+          echo "{\"version\":\"${VERSION_NAME}\",\"sizeMb\":${size}}" > site/version.json
+          npx -y firebase-tools@latest deploy --only hosting,firestore:rules --non-interactive --project "$(jq -r .projects.default .firebaserc)"
+          rm -f "$RUNNER_TEMP/sa.json"
+
   release:
     needs: [android, windows, mac]
     runs-on: ubuntu-latest

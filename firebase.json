@@ -1,0 +1,16 @@
+{
+  "hosting": {
+    "public": "site",
+    "ignore": ["firebase.json", "**/.*"],
+    "rewrites": [{ "source": "/join/**", "destination": "/join.html" }],
+    "headers": [
+      { "source": "**/*.@(html|json)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+      { "source": "/LumiTrack.apk", "headers": [
+        { "key": "Cache-Control", "value": "no-cache" },
+        { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
+        { "key": "Content-Disposition", "value": "attachment; filename=LumiTrack.apk" }
+      ] }
+    ]
+  },
+  "firestore": { "rules": "firestore.rules" }
+}

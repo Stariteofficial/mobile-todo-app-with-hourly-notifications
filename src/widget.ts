@@ -70,11 +70,20 @@ export function updateWidget(p: WidgetInput | null) {
 /** Fired when a widget's + button is tapped, so the app can show the right tab and focus its input. */
 export const ADD_EVENT = "lumitrack:add";
 export const ADD_GOAL_EVENT = "lumitrack:addgoal";
+/** Fired when a lumitrack://join?code=… link opens the app; the code is kept in PENDING_JOIN until used. */
+export const JOIN_EVENT = "lumitrack:join";
+export const PENDING_JOIN = "lumitrack.pendingJoin";
 
 async function handle(url: string) {
   const u = new URL(url);
   const action = u.host || u.pathname.replace(/^\/+/, "");
-  if (action === "add") {
+  if (action === "join") {
+    const code = u.searchParams.get("code");
+    if (code) {
+      localStorage.setItem(PENDING_JOIN, code);
+      window.dispatchEvent(new Event(JOIN_EVENT));
+    }
+  } else if (action === "add") {
     window.dispatchEvent(new Event(ADD_EVENT));
   } else if (action === "addgoal") {
     window.dispatchEvent(new Event(ADD_GOAL_EVENT));

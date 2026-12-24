@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase";
+import { PENDING_JOIN } from "../widget";
 
 const messages: Record<string, string> = {
   "auth/invalid-credential": "Wrong email or password.",
@@ -12,7 +13,9 @@ const messages: Record<string, string> = {
 };
 
 export function AuthScreen() {
-  const [mode, setMode] = useState<"in" | "up">("in");
+  // Opened from a team invite link: most people are new, so start on "Create account".
+  const invited = !!localStorage.getItem(PENDING_JOIN);
+  const [mode, setMode] = useState<"in" | "up">(invited ? "up" : "in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -51,7 +54,7 @@ export function AuthScreen() {
         <img className="logo" src="./icon.png" alt="" />
         <h1>LumiTrack</h1>
         <p className="muted">
-          {mode === "in" ? "Sign in to sync your list across your devices." : "Create an account. Use the same one on your phone and PC."}
+          {invited ? "You've been invited to a team. Create your account (or sign in), then you'll join the team." : mode === "in" ? "Sign in to sync your list across your devices." : "Create an account. Use the same one on your phone and PC."}
         </p>
         <input type="email" placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <input type="password" placeholder="Password" autoComplete={mode === "in" ? "current-password" : "new-password"}

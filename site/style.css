@@ -1,0 +1,26 @@
+:root { --bg: #f6f6f9; --card: #fff; --text: #1c1c22; --muted: #6e6e7a; --line: #e6e6ec; --accent: #0a7d93; --soft: #e0f3f6; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15161a; --card: #1f2026; --text: #ececf1; --muted: #9a9aa6; --line: #2e2f37; --accent: #22d3e6; --soft: #0f3640; }
+  .btn.primary { color: #012b36 !important; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 460px; margin: 0 auto; padding: 32px 18px 48px; }
+.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+.brand img { width: 52px; height: 52px; border-radius: 14px; }
+.brand b { font-size: 22px; display: block; }
+.brand span { color: var(--muted); font-size: 14px; }
+h1 { font-size: 25px; line-height: 1.25; margin: 0 0 6px; }
+p { margin: 8px 0; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+.card { background: var(--card); border-radius: 16px; padding: 18px; margin: 16px 0; box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 2px 8px rgba(0,0,0,.04); }
+.card h2 { font-size: 17px; margin: 0 0 4px; }
+.step { display: flex; gap: 12px; }
+.num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--soft); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: 14px; margin-top: 1px; }
+.btn { display: block; text-align: center; text-decoration: none; padding: 13px; border-radius: 12px; font-weight: 600; margin-top: 12px; border: 1px solid var(--line); color: var(--text); background: var(--card); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.code { font-size: 28px; font-weight: 700; letter-spacing: 3px; color: var(--accent); text-align: center; padding: 10px; background: var(--soft); border-radius: 12px; margin-top: 10px; user-select: all; }
+ol { padding-left: 20px; margin: 8px 0 0; }
+li { margin: 4px 0; }
+.foot { text-align: center; margin-top: 28px; }

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { JOIN_EVENT, PENDING_JOIN } from "../../widget";
 import {
   Invite, TeamState, badgeFor, clearTeam, createTeam, joinTeam, leadersOf, leaveTeam, lookupInvite, normalizeCode,
   saveWhatsapp, updateProfile,
@@ -10,6 +11,24 @@ const errText = (e: unknown) => (e instanceof Error ? e.message.replace(/^Fireba
 /** Settings → Team: create or join a team, wait for approval, edit your team details, or leave. */
 export function TeamSettings({ uid, t }: { uid: string; t: TeamState }) {
   const [mode, setMode] = useState<"none" | "join" | "create" | "edit">("none");
+  // A code from an invite link (lumitrack://join?code=…).
+  const [linkCode, setLinkCode] = useState(() => localStorage.getItem(PENDING_JOIN) ?? "");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onJoin = () => setLinkCode(localStorage.getItem(PENDING_JOIN) ?? "");
+    window.addEventListener(JOIN_EVENT, onJoin);
+    return () => window.removeEventListener(JOIN_EVENT, onJoin);
+  }, []);
+  useEffect(() => {
+    if (!linkCode || !t.loaded) return;
+    if (t.teamId && t.me) {
+      localStorage.removeItem(PENDING_JOIN); // already in a team
+      setLinkCode("");
+      return;
+    }
+    if (!t.teamId) setMode("join");
+    setTimeout(() => box.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 200);
+  }, [linkCode, t.loaded, t.teamId, t.me]);
 
   if (!t.loaded) return null;
 
@@ -29,8 +48,11 @@ export function TeamSettings({ uid, t }: { uid: string; t: TeamState }) {
   if (!t.teamId) {
     return (
       <>
-        <h2>Team</h2>
-        {mode === "join" ? <JoinFlow uid={uid} onCancel={() => setMode("none")} />
+        <h2 ref={box}>Team</h2>
+        {mode === "join" ? (
+          <JoinFlow uid={uid} initialCode={linkCode} key={linkCode}
+            onCancel={() => { setMode("none"); localStorage.removeItem(PENDING_JOIN); setLinkCode(""); }} />
+        )
           : mode === "create" ? <CreateFlow uid={uid} onCancel={() => setMode("none")} />
           : (
             <div className="card-group">
@@ -138,8 +160,8 @@ function EditProfile({ uid, t, onDone }: { uid: string; t: TeamState; onDone: ()
   );
 }
 
-function JoinFlow({ uid, onCancel }: { uid: string; onCancel: () => void }) {
-  const [code, setCode] = useState("");
+function JoinFlow({ uid, initialCode, onCancel }: { uid: string; initialCode: string; onCancel: () => void }) {
+  const [code, setCode] = useState(normalizeCode(initialCode));
   const [invite, setInvite] = useState<Invite | null>(null);
   const [step, setStep] = useState<"code" | "notice" | "profile">("code");
   const [d, setD] = useState<ProfileDraft>({ name: "", freeDay: "sun", whatsapp: "", bMonth: 0, bDay: 0, showBirthday: false });
@@ -171,6 +193,7 @@ function JoinFlow({ uid, onCancel }: { uid: string; onCancel: () => void }) {
     setBusy(true);
     try {
       await joinTeam(uid, invite!, { name: d.name, freeDay: d.freeDay, birthday: draftBirthday(d), whatsapp: d.whatsapp });
+      localStorage.removeItem(PENDING_JOIN);
     } catch (e) {
       setErr(invite!.kind === "leader" ? "This leader invite can't be used. It may have been used or expired; ask for a new one." : errText(e));
       setBusy(false);

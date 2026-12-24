@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Join your team on LumiTrack</title>
+  <link rel="icon" href="/icon.png" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<main>
+  <div class="brand"><img src="/icon.png" alt="" /><div><b>LumiTrack</b><span>Your daily tasks, every hour, every day</span></div></div>
+
+  <h1>Join your team</h1>
+  <p class="muted">You've been invited to join your team on LumiTrack.</p>
+
+  <div class="card step">
+    <div class="num">1</div>
+    <div>
+      <h2>Install the app</h2>
+      <p class="small muted">Already installed? Go to step 2.</p>
+      <a class="btn" href="/LumiTrack.apk" download>Download for Android</a>
+      <p class="small muted">Open the downloaded file and tap <b>Install</b>. If your phone asks, allow installing apps from your browser. Then open LumiTrack and create your account.</p>
+    </div>
+  </div>
+
+  <div class="card step">
+    <div class="num">2</div>
+    <div style="flex: 1">
+      <h2>Join the team</h2>
+      <a class="btn primary" id="open" href="#">Open in LumiTrack</a>
+      <p class="small muted">Or, in the app, go to <b>Settings → Team → Join a team</b> and enter this code:</p>
+      <div class="code" id="code">…</div>
+    </div>
+  </div>
+
+  <p class="foot small muted">Your team leader will approve your request. Only your team leaders can see your list.</p>
+</main>
+<script>
+  // The code is the last part of the address: /join/K7P4-M3QX (or ?code=K7P4-M3QX).
+  const raw = new URLSearchParams(location.search).get("code") || decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() || "");
+  const chars = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const code = (chars.match(/.{1,4}/g) || []).join("-");
+  document.getElementById("code").textContent = code || "Ask your team leader for the code";
+  const open = document.getElementById("open");
+  const app = `lumitrack://join?code=${encodeURIComponent(code)}`;
+  // On Android, an intent link opens the app, or the download if it isn't installed.
+  const fallback = encodeURIComponent(location.origin + "/LumiTrack.apk");
+  open.href = /Android/i.test(navigator.userAgent)
+    ? `intent://join?code=${encodeURIComponent(code)}#Intent;scheme=lumitrack;package=com.dailytodo.app;S.browser_fallback_url=${fallback};end`
+    : app;
+  if (!code) open.style.display = "none";
+</script>
+</body>
+</html>
