@@ -100,6 +100,10 @@ Leaders invited with the one-time leader link don't need approval.
 
 - Members add their own tasks, as now.
 - Leaders occasionally **assign** tasks to an office, everyone, or chosen people, with a due date.
+  - **Mr. Alalade** can assign to Office 1, Office 2, everyone, or chosen people from either office.
+  - **Office team leaders** can assign only within their own office: all of it, or chosen people in it. The
+    Office 1 Team Leader can't assign to Office 2, and the other way round. Firebase enforces this.
+  - The same rules apply to assigned weekly goals.
   - Assigned tasks appear in the member's normal Today list, labelled **"From [leader]"**.
   - Members can **only tick** assigned tasks (not edit or delete them).
   - Leaders see who has completed each assigned task.
