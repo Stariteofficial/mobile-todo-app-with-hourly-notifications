@@ -239,3 +239,40 @@ describe("12-week goals", () => {
     expect(cycleWeek({ id: "c", start: "2026-03-02", createdAt: 0 }, "2026-04-12")).toBe(6);
   });
 });
+
+import { birthdayIn, isBirthday, nextBirthday, upcomingBirthdays, rankBoard, outsThisWeek, calendarLink, BoardEntry } from "./logic";
+
+describe("birthdays", () => {
+  it("29 February shows on 28 February in other years", () => {
+    expect(birthdayIn("02-29", 2027)).toBe("2027-02-28");
+    expect(birthdayIn("02-29", 2028)).toBe("2028-02-29");
+    expect(isBirthday("02-29", "2027-02-28")).toBe(true);
+    expect(isBirthday("03-14", "2027-03-14")).toBe(true);
+    expect(isBirthday(null, "2027-03-14")).toBe(false);
+  });
+  it("next birthday and the coming week", () => {
+    expect(nextBirthday("01-05", "2026-12-24")).toBe("2027-01-05");
+    const people = [{ n: "Ada", birthday: "12-26" }, { n: "Tunde", birthday: "12-24" }, { n: "Bisi", birthday: "01-02" }, { n: "Kemi", birthday: null }];
+    expect(upcomingBirthdays(people, "2026-12-24").map((x) => [x.person.n, x.day])).toEqual([["Ada", "2026-12-26"]]);
+    expect(upcomingBirthdays(people, "2026-12-24", 10).map((x) => x.person.n)).toEqual(["Ada", "Bisi"]);
+  });
+});
+
+describe("leaderboard", () => {
+  const e = (name: string, outs: number, days: number, onTime: number, goalsDone = 0, week = "2026-03-09"): BoardEntry => ({ uid: name, name, officeId: "o", week, outs, days, onTime, goalsDone });
+  it("ranks by consistency, then on time, then goals", () => {
+    const r = rankBoard([e("A", 3, 4, 4), e("B", 4, 4, 1), e("C", 4, 4, 3), e("D", 4, 4, 3, 2), e("Old", 5, 5, 5, 0, "2026-03-02"), e("New", 0, 0, 0)], "2026-03-09");
+    expect(r.map((x) => x.name)).toEqual(["D", "C", "B", "A"]);
+  });
+  it("check-outs this week", () => {
+    const st = { "2026-03-09": { date: "", total: 1, done: 1, checkOutAt: 1 }, "2026-03-10": { date: "", total: 2, done: 1 } };
+    expect(outsThisWeek(st, "2026-03-11", "sun", "2026-01-01")).toEqual({ outs: 1, days: 2 });
+  });
+});
+
+describe("calendar link", () => {
+  it("all-day and timed", () => {
+    expect(calendarLink("Team meeting", "2026-03-14")).toContain("dates=20260314%2F20260315");
+    expect(calendarLink("Team meeting", "2026-03-14", "14:30")).toContain("dates=20260314T143000%2F20260314T153000");
+  });
+});

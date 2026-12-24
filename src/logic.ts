@@ -592,3 +592,91 @@ export function teamDayText(d: string, s: DayStat | undefined, p: { today: strin
   if (p.streak.freezes.includes(d)) return "🧊 Freeze used";
   return "❌ Missed";
 }
+
+// ---------- Birthdays ----------
+
+const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+
+/** The day a "MM-DD" birthday falls on in a given year (29 Feb → 28 Feb in other years). */
+export function birthdayIn(b: string, year: number): string {
+  const [m, d] = b.split("-").map(Number);
+  const day = m === 2 && d === 29 && !isLeap(year) ? 28 : d;
+  return `${year}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function isBirthday(b: string | null | undefined, day: string): boolean {
+  return !!b && birthdayIn(b, Number(day.slice(0, 4))) === day;
+}
+
+/** The next birthday on or after this day. */
+export function nextBirthday(b: string, from: string): string {
+  const y = Number(from.slice(0, 4));
+  const thisYear = birthdayIn(b, y);
+  return thisYear >= from ? thisYear : birthdayIn(b, y + 1);
+}
+
+/** Birthdays in the next `days` days (tomorrow onwards), soonest first. */
+export function upcomingBirthdays<T extends { birthday: string | null }>(people: T[], today: string, days = 7): { person: T; day: string }[] {
+  const end = addDays(today, days);
+  return people
+    .filter((p) => p.birthday)
+    .map((p) => ({ person: p, day: nextBirthday(p.birthday!, addDays(today, 1)) }))
+    .filter((x) => x.day <= end)
+    .sort((a, b) => a.day.localeCompare(b.day));
+}
+
+// ---------- Weekly leaderboard ----------
+
+export interface BoardEntry {
+  uid: string;
+  name: string;
+  officeId: string | null;
+  /** Monday of the week these numbers are for. */
+  week: string;
+  outs: number;
+  days: number;
+  onTime: number;
+  goalsDone: number;
+}
+
+/** Check-outs this week, out of the working days so far (today counts once it's checked out). */
+export function outsThisWeek(stats: Record<string, DayStat>, today: string, freeDay: string, joinedDay: string) {
+  let outs = 0, days = 0;
+  for (let d = weekOf(today); d <= today; d = addDays(d, 1)) {
+    if (d < joinedDay || isFreeDay(d, freeDay)) continue;
+    const s = stats[d];
+    if (d === today && !s?.checkOutAt) continue;
+    if (s && s.total === 0 && !s.checkOutAt) continue;
+    days++;
+    if (s?.checkOutAt) outs++;
+  }
+  return { outs, days };
+}
+
+/** Ranks by consistency (check-outs ÷ working days), then on-time check-ins, then weekly goals done. */
+export function rankBoard(entries: BoardEntry[], week: string): BoardEntry[] {
+  const rate = (e: BoardEntry) => (e.days ? e.outs / e.days : 0);
+  const onRate = (e: BoardEntry) => (e.days ? e.onTime / e.days : 0);
+  return entries
+    .filter((e) => e.week === week && e.days > 0)
+    .sort((a, b) => rate(b) - rate(a) || onRate(b) - onRate(a) || b.goalsDone - a.goalsDone || b.outs - a.outs || a.name.localeCompare(b.name));
+}
+
+// ---------- Calendar links ----------
+
+/** A Google Calendar "add event" link: all-day, or at a time ("14:30") for an hour. */
+export function calendarLink(title: string, day: string, time?: string | null, details = ""): string {
+  const compact = day.replace(/-/g, "");
+  let dates: string;
+  if (time) {
+    const [h, m] = time.split(":").map(Number);
+    const start = new Date(parseDay(day)); start.setHours(h, m, 0, 0);
+    const end = new Date(start.getTime() + 3600_000);
+    const f = (d: Date) => `${dayKey(d).replace(/-/g, "")}T${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}00`;
+    dates = `${f(start)}/${f(end)}`;
+  } else {
+    dates = `${compact}/${addDays(day, 1).replace(/-/g, "")}`;
+  }
+  const q = new URLSearchParams({ action: "TEMPLATE", text: title, dates, details });
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
