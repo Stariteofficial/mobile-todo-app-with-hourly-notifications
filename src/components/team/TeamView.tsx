@@ -1,0 +1,259 @@
+import { useState } from "react";
+import {
+  FREE_DAYS, Member, Office, TeamState, addOffice, approve, badgeFor, birthdayLabel, copyText, createLeaderInvite,
+  leaderInviteText, memberInviteText, officesLedBy, openExternal, removeMember, resetMemberCode, setRole, updateOffice,
+  updateTeam, useContact, whatsappLink, LEADER_INVITE_DAYS,
+} from "../../team";
+
+/** The Team tab: shown to the overall team leader and the office team leaders. */
+export function TeamView({ uid, t }: { uid: string; t: TeamState }) {
+  const me = t.me!;
+  const team = t.team;
+  const owner = me.role === "owner";
+  const mine = officesLedBy(me, t.offices);
+  const [officeId, setOfficeId] = useState<string>("");
+  const office = mine.find((o) => o.id === officeId) ?? mine[0];
+  const [open, setOpen] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+
+  if (!team) return <div className="empty"><div className="spinner" /></div>;
+
+  const pending = t.members.filter((m) => m.status === "pending" && mine.some((o) => o.id === m.officeId));
+  const officeName = (id: string | null) => t.offices.find((o) => o.id === id)?.name ?? "";
+  const inOffice = (o: Office) => t.members.filter((m) => m.status === "active" && m.officeId === o.id)
+    .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === "leader" ? -1 : 1));
+
+  return (
+    <div className="settings team">
+      {pending.length > 0 && (
+        <>
+          <h2>Waiting for approval ({pending.length})</h2>
+          <div className="card-group">
+            {pending.map((m) => (
+              <div className="row" key={m.uid}>
+                <span>
+                  <b>{m.name}</b> wants to join {officeName(m.officeId)}
+                  <div className="muted small">Asked {new Date(m.joinedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</div>
+                </span>
+                <span className="inline">
+                  <button onClick={() => { if (confirm(`Decline ${m.name}'s request?`)) removeMember(team.id, m.uid); }}>Decline</button>
+                  <button className="primary" onClick={() => approve(team.id, m.uid)}>Approve</button>
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="muted small">Approve only people you know. Names can be anything, so check with them if you're not sure.</p>
+        </>
+      )}
+
+      {mine.length > 1 && (
+        <div className="seg">
+          {mine.map((o) => <button key={o.id} className={o.id === office?.id ? "on" : ""} onClick={() => { setOfficeId(o.id); setOpen(null); }}>{o.name}</button>)}
+        </div>
+      )}
+
+      {office && (
+        <>
+          <h2>{office.name} · {inOffice(office).length} {inOffice(office).length === 1 ? "member" : "members"}</h2>
+          <div className="card-group">
+            {inOffice(office).length === 0 && <div className="row"><span className="muted">No one yet. Share the invite code below.</span></div>}
+            {inOffice(office).map((m) => (
+              <MemberRow key={m.uid} m={m} t={t} me={uid} owner={owner} open={open === m.uid} onToggle={() => setOpen(open === m.uid ? null : m.uid)} />
+            ))}
+          </div>
+          <Invites uid={uid} t={t} office={office} owner={owner} />
+        </>
+      )}
+
+      {owner && (
+        <>
+          <h2>Team settings</h2>
+          {showSettings ? <TeamSettingsForm t={t} uid={uid} onDone={() => setShowSettings(false)} /> : (
+            <div className="card-group">
+              <div className="row">
+                <span>
+                  {team.name}
+                  <div className="muted small">👑 {team.ownerName} · {team.ownerTitle}</div>
+                  <div className="muted small">{t.offices.map((o) => `⭐ ${o.leaderTitle}`).join(" · ")}</div>
+                </span>
+                <button onClick={() => setShowSettings(true)}>Edit</button>
+              </div>
+            </div>
+          )}
+          <p className="muted small">Only you can change these. Firebase enforces it, so a changed app can't either.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function MemberRow({ m, t, me, owner, open, onToggle }: { m: Member; t: TeamState; me: string; owner: boolean; open: boolean; onToggle: () => void }) {
+  const team = t.team!;
+  const badge = badgeFor(m, team, t.offices);
+  const phone = useContact(team.id, open ? m.uid : null);
+  const office = t.offices.find((o) => o.id === m.officeId);
+  const canRemove = m.uid !== me && (owner || m.role === "member");
+  const [busy, setBusy] = useState(false);
+  const act = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); } catch (e) { alert(String(e)); } setBusy(false); };
+
+  return (
+    <div className={`member ${open ? "open" : ""}`}>
+      <button className="row member-head" onClick={onToggle}>
+        <span className="avatar">{m.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>
+        <span className="member-name">
+          {m.name}{m.uid === me ? " (you)" : ""}
+          {badge && <div><span className="badge">{badge}</span></div>}
+        </span>
+        <span className="muted">{open ? "▴" : "▾"}</span>
+      </button>
+      {open && (
+        <div className="member-body">
+          <div className="muted small">
+            Free day: {FREE_DAYS.find((f) => f.id === m.freeDay)?.label}
+            {m.birthday ? ` · Birthday: ${birthdayLabel(m.birthday)}` : ""}
+            {` · Joined ${new Date(m.joinedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`}
+          </div>
+          <div className="actions wrap">
+            {phone && m.uid !== me && <button onClick={() => openExternal(whatsappLink(`Hi ${m.name.split(" ")[0]}, `, phone))}>WhatsApp</button>}
+            {owner && m.role === "member" && office && (
+              <button disabled={busy} onClick={() => { if (confirm(`Make ${m.name} ${office.leaderTitle}? They'll see and approve everyone in ${office.name}.`)) act(() => setRole(team.id, m.uid, "leader", office.id)); }}>
+                Make {office.leaderTitle}
+              </button>
+            )}
+            {owner && m.role === "leader" && office && (
+              <button disabled={busy} onClick={() => { if (confirm(`Remove ${m.name}'s ${office.leaderTitle} role? They stay in ${office.name} as a member.`)) act(() => setRole(team.id, m.uid, "member", office.id)); }}>
+                Remove leader role
+              </button>
+            )}
+            {owner && t.offices.length > 1 && (
+              <select value="" disabled={busy} onChange={(e) => {
+                const to = t.offices.find((o) => o.id === e.target.value);
+                if (to && confirm(`Move ${m.name} to ${to.name}?${m.role === "leader" ? " They'll become a member there." : ""}`)) act(() => setRole(team.id, m.uid, "member", to.id));
+              }}>
+                <option value="">Move to…</option>
+                {t.offices.filter((o) => o.id !== m.officeId).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            )}
+            {canRemove && (
+              <button className="danger" disabled={busy} onClick={() => { if (confirm(`Remove ${m.name} from the team? Leaders will no longer see their lists. Their own tasks stay with them.`)) act(() => removeMember(team.id, m.uid)); }}>
+                Remove
+              </button>
+            )}
+          </div>
+          {!phone && m.uid !== me && <div className="muted small">No WhatsApp number added.</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ShareCode({ code, text, note }: { code: string; text: string; note: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="share-code">
+      <div className="code">{code}</div>
+      <div className="muted small">{note}</div>
+      <div className="actions wrap">
+        <button onClick={async () => { if (await copyText(text)) { setCopied(true); setTimeout(() => setCopied(false), 1500); } }}>{copied ? "Copied ✓" : "Copy message"}</button>
+        <button className="primary" onClick={() => openExternal(whatsappLink(text))}>Share on WhatsApp</button>
+      </div>
+    </div>
+  );
+}
+
+function Invites({ uid, t, office, owner }: { uid: string; t: TeamState; office: Office; owner: boolean }) {
+  const team = t.team!;
+  const [leaderCode, setLeaderCode] = useState<{ office: string; code: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); } catch (e) { alert(String(e)); } setBusy(false); };
+  const hasLeader = t.members.some((m) => m.status === "active" && m.role === "leader" && m.officeId === office.id);
+
+  return (
+    <>
+      <h2>Invite to {office.name}</h2>
+      <div className="card-group pad">
+        {office.memberCode ? (
+          <ShareCode code={office.memberCode} text={memberInviteText(team, office, office.memberCode)}
+            note={`Post this in ${office.name}'s WhatsApp group. Anyone who uses it waits for your approval.`} />
+        ) : <p className="muted">No member code yet.</p>}
+        <div className="actions">
+          <button disabled={busy} onClick={() => { if (confirm("Make a new code? The current one stops working (people already in the team aren't affected).")) run(() => resetMemberCode(uid, team, office)); }}>
+            New code
+          </button>
+        </div>
+      </div>
+
+      {owner && (
+        <div className="card-group pad">
+          <b>{office.leaderTitle}</b>
+          {leaderCode?.office === office.id ? (
+            <ShareCode code={leaderCode.code} text={leaderInviteText(team, office, leaderCode.code)}
+              note={`Send this privately to the person only. It works once, joins them straight in as ${office.leaderTitle}, and expires in ${LEADER_INVITE_DAYS} days.`} />
+          ) : (
+            <>
+              <p className="muted small">
+                {hasLeader ? `${office.name} has a team leader. ` : ""}
+                Invite someone new as {office.leaderTitle}, or open a member above and tap “Make {office.leaderTitle}”.
+              </p>
+              <div className="actions">
+                <button disabled={busy} onClick={() => run(async () => setLeaderCode({ office: office.id, code: await createLeaderInvite(uid, team, office) }))}>
+                  Invite team leader
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function TeamSettingsForm({ t, uid, onDone }: { t: TeamState; uid: string; onDone: () => void }) {
+  const team = t.team!;
+  const [name, setName] = useState(team.name);
+  const [ownerName, setOwnerName] = useState(team.ownerName);
+  const [ownerTitle, setOwnerTitle] = useState(team.ownerTitle);
+  const [offices, setOffices] = useState(t.offices.map((o) => ({ id: o.id, name: o.name, leaderTitle: o.leaderTitle })));
+  const [newOffice, setNewOffice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const save = async () => {
+    if (![name, ownerName, ownerTitle, ...offices.flatMap((o) => [o.name, o.leaderTitle])].every((s) => s.trim())) return setErr("Fill in every field.");
+    setBusy(true);
+    try {
+      await updateTeam(team.id, { name: name.trim(), ownerName: ownerName.trim(), ownerTitle: ownerTitle.trim() });
+      for (const o of offices) {
+        const was = t.offices.find((x) => x.id === o.id)!;
+        if (was.name !== o.name.trim() || was.leaderTitle !== o.leaderTitle.trim()) await updateOffice(team.id, o.id, { name: o.name.trim(), leaderTitle: o.leaderTitle.trim() });
+      }
+      if (newOffice.trim()) await addOffice(uid, team, newOffice, t.offices.length);
+      onDone();
+    } catch (e) {
+      setErr(String(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card-group pad">
+      <div className="form">
+        <label><span>Team name</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label><span>Your name</span><input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} /></label>
+        <label><span>Your title (on your 👑 badge)</span><input value={ownerTitle} onChange={(e) => setOwnerTitle(e.target.value)} /></label>
+        {offices.map((o, i) => (
+          <div key={o.id} className="office-edit">
+            <label><span>Office name</span><input value={o.name} onChange={(e) => setOffices(offices.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></label>
+            <label><span>Its leader's title (on the ⭐ badge)</span><input value={o.leaderTitle} onChange={(e) => setOffices(offices.map((x, j) => (j === i ? { ...x, leaderTitle: e.target.value } : x)))} /></label>
+          </div>
+        ))}
+        <label><span>Add an office (optional)</span><input value={newOffice} placeholder={`Office ${t.offices.length + 1}`} onChange={(e) => setNewOffice(e.target.value)} /></label>
+      </div>
+      {err && <p className="error">{err}</p>}
+      <div className="actions">
+        <button onClick={onDone}>Cancel</button>
+        <button className="primary" disabled={busy} onClick={save}>Save</button>
+      </div>
+    </div>
+  );
+}

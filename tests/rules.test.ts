@@ -1,0 +1,208 @@
+// Firestore security rules tests. Run with the Firestore emulator on 127.0.0.1:8080:
+//   npx firebase emulators:exec --only firestore --project demo-todo "npm run test:rules"
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { RulesTestEnvironment, assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { deleteDoc, doc, getDoc, getDocs, collection, setDoc, updateDoc, writeBatch, Firestore } from "firebase/firestore";
+
+let env: RulesTestEnvironment;
+const T = "team1";
+const O1 = "office1";
+const O2 = "office2";
+const OWNER = "joseph";
+const L1 = "leader1"; // Office 1 Team Leader
+const L2 = "leader2"; // Office 2 Team Leader
+const ADA = "ada"; // Office 1 member
+const TUNDE = "tunde"; // Office 2 member
+const NEW = "newbie";
+const STRANGER = "stranger";
+
+const db = (uid: string) => env.authenticatedContext(uid).firestore() as unknown as Firestore;
+const profile = (name: string) => ({ freeDay: "sun", birthday: null, name });
+const member = (name: string, officeId: string | null, role: string, status = "active", invite: string | null = null) =>
+  ({ ...profile(name), officeId, role, status, invite, joinedAt: 1 });
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: "demo-todo",
+    firestore: { rules: readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 },
+  });
+});
+afterAll(() => env.cleanup());
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const f = ctx.firestore();
+    await setDoc(doc(f, "teams", T), { name: "Luminary Team", ownerUid: OWNER, ownerName: "Mr. Joseph Alalade", ownerTitle: "Overall Team Leader", checkInDeadline: "12:00", createdAt: 1 });
+    await setDoc(doc(f, "teams", T, "offices", O1), { name: "Office 1", leaderTitle: "Office 1 Team Leader", order: 0, memberCode: "AAAA-1111" });
+    await setDoc(doc(f, "teams", T, "offices", O2), { name: "Office 2", leaderTitle: "Office 2 Team Leader", order: 1, memberCode: "BBBB-2222" });
+    await setDoc(doc(f, "invites", "AAAA-1111"), { kind: "member", teamId: T, officeId: O1, usedBy: null, createdBy: OWNER, expiresAt: null });
+    await setDoc(doc(f, "invites", "BBBB-2222"), { kind: "member", teamId: T, officeId: O2, usedBy: null, createdBy: OWNER, expiresAt: null });
+    await setDoc(doc(f, "invites", "LEAD-ER11-CODE"), { kind: "leader", teamId: T, officeId: O1, usedBy: null, createdBy: OWNER, expiresAt: Date.now() + 86_400_000 });
+    await setDoc(doc(f, "invites", "OLDL-EADE-RCOD"), { kind: "leader", teamId: T, officeId: O1, usedBy: null, createdBy: OWNER, expiresAt: Date.now() - 1000 });
+    const m = (uid: string, data: object) => setDoc(doc(f, "teams", T, "members", uid), data);
+    await m(OWNER, member("Mr. Joseph Alalade", null, "owner"));
+    await m(L1, member("Leader One", O1, "leader"));
+    await m(L2, member("Leader Two", O2, "leader"));
+    await m(ADA, member("Ada Bello", O1, "member"));
+    await m(TUNDE, member("Tunde Okafor", O2, "member"));
+    await setDoc(doc(f, "teams", T, "members", ADA, "private", "contact"), { whatsapp: "+2348000000001" });
+    for (const uid of [OWNER, L1, L2, ADA, TUNDE]) {
+      await setDoc(doc(f, "users", uid, "meta", "team"), { teamId: T });
+      await setDoc(doc(f, "users", uid, "tasks", "t1"), { title: `${uid}'s task` });
+    }
+  });
+});
+
+describe("personal data", () => {
+  it("you can read and write your own tasks", async () => {
+    await assertSucceeds(getDoc(doc(db(ADA), "users", ADA, "tasks", "t1")));
+    await assertSucceeds(setDoc(doc(db(ADA), "users", ADA, "tasks", "t2"), { title: "x" }));
+  });
+  it("the owner can read anyone's tasks, but not change them", async () => {
+    await assertSucceeds(getDoc(doc(db(OWNER), "users", ADA, "tasks", "t1")));
+    await assertSucceeds(getDocs(collection(db(OWNER), "users", TUNDE, "tasks")));
+    await assertFails(setDoc(doc(db(OWNER), "users", ADA, "tasks", "t1"), { title: "changed" }));
+  });
+  it("an office leader can read their own office's members only", async () => {
+    await assertSucceeds(getDocs(collection(db(L1), "users", ADA, "tasks")));
+    await assertFails(getDocs(collection(db(L1), "users", TUNDE, "tasks")));
+    await assertFails(getDocs(collection(db(L2), "users", ADA, "tasks")));
+  });
+  it("members can't read each other's tasks", async () => {
+    await assertFails(getDocs(collection(db(ADA), "users", TUNDE, "tasks")));
+    await assertFails(getDocs(collection(db(STRANGER), "users", ADA, "tasks")));
+  });
+  it("leaders can't read the owner's tasks unless they lead them", async () => {
+    await assertFails(getDocs(collection(db(L1), "users", OWNER, "tasks")));
+  });
+});
+
+describe("joining", () => {
+  const join = (uid: string, code: string, officeId: string, role = "member", status = "pending") =>
+    setDoc(doc(db(uid), "teams", T, "members", uid), member("New Person", officeId, role, status, code));
+
+  it("a member joins with their office code and waits for approval", async () => {
+    await assertSucceeds(join(NEW, "AAAA-1111", O1));
+  });
+  it("can't join as already approved, as a leader, or into another office", async () => {
+    await assertFails(join(NEW, "AAAA-1111", O1, "member", "active"));
+    await assertFails(join(NEW, "AAAA-1111", O1, "leader", "active"));
+    await assertFails(join(NEW, "AAAA-1111", O2));
+    await assertFails(join(NEW, "NOPE-NOPE", O1));
+  });
+  it("a one-time leader invite makes you that office's leader, once", async () => {
+    const fNEW = db(NEW);
+    const b = writeBatch(fNEW);
+    b.set(doc(fNEW, "teams", T, "members", NEW), member("New Leader", O1, "leader", "active", "LEAD-ER11-CODE"));
+    b.update(doc(fNEW, "invites", "LEAD-ER11-CODE"), { usedBy: NEW });
+    await assertSucceeds(b.commit());
+    const fSTRANGER = db(STRANGER);
+    const b2 = writeBatch(fSTRANGER);
+    b2.set(doc(fSTRANGER, "teams", T, "members", STRANGER), member("Another", O1, "leader", "active", "LEAD-ER11-CODE"));
+    b2.update(doc(fSTRANGER, "invites", "LEAD-ER11-CODE"), { usedBy: STRANGER });
+    await assertFails(b2.commit());
+  });
+  it("an expired leader invite doesn't work", async () => {
+    const fNEW = db(NEW);
+    const b = writeBatch(fNEW);
+    b.set(doc(fNEW, "teams", T, "members", NEW), member("Late", O1, "leader", "active", "OLDL-EADE-RCOD"));
+    b.update(doc(fNEW, "invites", "OLDL-EADE-RCOD"), { usedBy: NEW });
+    await assertFails(b.commit());
+  });
+  it("a leader invite can't be claimed without becoming the leader it names", async () => {
+    await assertFails(join(NEW, "LEAD-ER11-CODE", O1, "leader", "active"));
+  });
+  it("someone waiting sees only their own record", async () => {
+    await join(NEW, "AAAA-1111", O1);
+    await assertSucceeds(getDoc(doc(db(NEW), "teams", T, "members", NEW)));
+    await assertFails(getDocs(collection(db(NEW), "teams", T, "members")));
+    await assertSucceeds(getDoc(doc(db(NEW), "teams", T)));
+  });
+  it("anyone signed in can look up a code, but not list codes", async () => {
+    await assertSucceeds(getDoc(doc(db(STRANGER), "invites", "AAAA-1111")));
+    await assertFails(getDocs(collection(db(STRANGER), "invites")));
+  });
+});
+
+describe("approving and managing", () => {
+  beforeEach(async () => {
+    await setDoc(doc(db(NEW), "teams", T, "members", NEW), member("New Person", O1, "member", "pending", "AAAA-1111"));
+  });
+  const approve = (by: string) => updateDoc(doc(db(by), "teams", T, "members", NEW), { status: "active", joinedAt: 2 });
+
+  it("the office's own leader or the owner can approve", async () => {
+    await assertSucceeds(approve(L1));
+  });
+  it("the owner can approve", async () => {
+    await assertSucceeds(approve(OWNER));
+  });
+  it("another office's leader, a member, or yourself can't approve", async () => {
+    await assertFails(approve(L2));
+    await assertFails(approve(ADA));
+    await assertFails(approve(NEW));
+  });
+  it("only the owner can make someone a leader or move them", async () => {
+    await assertFails(updateDoc(doc(db(L1), "teams", T, "members", ADA), { role: "leader" }));
+    await assertFails(updateDoc(doc(db(ADA), "teams", T, "members", ADA), { role: "leader" }));
+    await assertFails(updateDoc(doc(db(ADA), "teams", T, "members", ADA), { officeId: O2 }));
+    await assertSucceeds(updateDoc(doc(db(OWNER), "teams", T, "members", ADA), { role: "leader" }));
+    await assertSucceeds(updateDoc(doc(db(OWNER), "teams", T, "members", TUNDE), { officeId: O1 }));
+  });
+  it("nobody can become owner or demote the owner", async () => {
+    await assertFails(updateDoc(doc(db(OWNER), "teams", T, "members", ADA), { role: "owner" }));
+    await assertFails(updateDoc(doc(db(L1), "teams", T, "members", OWNER), { role: "member" }));
+    await assertFails(updateDoc(doc(db(L1), "teams", T), { ownerUid: L1 }));
+  });
+  it("you can edit your own profile only", async () => {
+    await assertSucceeds(updateDoc(doc(db(ADA), "teams", T, "members", ADA), { name: "Ada B.", freeDay: "sat", birthday: "03-14" }));
+    await assertFails(updateDoc(doc(db(ADA), "teams", T, "members", TUNDE), { name: "x" }));
+    await assertFails(updateDoc(doc(db(L1), "teams", T, "members", ADA), { name: "x" }));
+  });
+  it("removing: leaders their own office's members, the owner anyone but themselves", async () => {
+    await assertFails(deleteDoc(doc(db(L2), "teams", T, "members", ADA)));
+    await assertSucceeds(deleteDoc(doc(db(L1), "teams", T, "members", ADA)));
+    await assertFails(deleteDoc(doc(db(L1), "teams", T, "members", L2)));
+    await assertSucceeds(deleteDoc(doc(db(OWNER), "teams", T, "members", L2)));
+    await assertFails(deleteDoc(doc(db(L1), "teams", T, "members", OWNER)));
+    await assertSucceeds(deleteDoc(doc(db(TUNDE), "teams", T, "members", TUNDE)));
+  });
+  it("WhatsApp numbers: yourself and your leaders only", async () => {
+    await assertSucceeds(getDoc(doc(db(L1), "teams", T, "members", ADA, "private", "contact")));
+    await assertSucceeds(getDoc(doc(db(OWNER), "teams", T, "members", ADA, "private", "contact")));
+    await assertFails(getDoc(doc(db(L2), "teams", T, "members", ADA, "private", "contact")));
+    await assertFails(getDoc(doc(db(TUNDE), "teams", T, "members", ADA, "private", "contact")));
+  });
+  it("team settings and leader titles: owner only; office leaders can reset their own link", async () => {
+    await assertSucceeds(updateDoc(doc(db(OWNER), "teams", T, "offices", O1), { leaderTitle: "Head of Office 1" }));
+    await assertFails(updateDoc(doc(db(L1), "teams", T, "offices", O1), { leaderTitle: "Boss" }));
+    await assertSucceeds(updateDoc(doc(db(L1), "teams", T, "offices", O1), { memberCode: "CCCC-3333" }));
+    await assertFails(updateDoc(doc(db(L1), "teams", T, "offices", O2), { memberCode: "CCCC-3333" }));
+    await assertFails(updateDoc(doc(db(L1), "teams", T), { name: "Mine" }));
+  });
+  it("invites: leaders create member codes for their office; only the owner creates leader codes", async () => {
+    const inv = (kind: string, officeId: string, by: string) => ({ kind, teamId: T, officeId, usedBy: null, createdBy: by, expiresAt: kind === "leader" ? Date.now() + 1000 : null });
+    await assertSucceeds(setDoc(doc(db(L1), "invites", "NEWC-ODE1"), inv("member", O1, L1)));
+    await assertFails(setDoc(doc(db(L1), "invites", "NEWC-ODE2"), inv("member", O2, L1)));
+    await assertFails(setDoc(doc(db(L1), "invites", "NEWC-ODE3"), inv("leader", O1, L1)));
+    await assertSucceeds(setDoc(doc(db(OWNER), "invites", "NEWC-ODE4"), inv("leader", O2, OWNER)));
+    await assertFails(setDoc(doc(db(ADA), "invites", "NEWC-ODE5"), inv("member", O1, ADA)));
+  });
+});
+
+describe("creating a team", () => {
+  it("you become owner of a team you create, with offices and codes, in one go", async () => {
+    const f = db(STRANGER);
+    const b = writeBatch(f);
+    b.set(doc(f, "teams", "t2"), { name: "My Team", ownerUid: STRANGER, ownerName: "S", ownerTitle: "Overall Team Leader", checkInDeadline: "12:00", createdAt: 1 });
+    b.set(doc(f, "teams", "t2", "members", STRANGER), member("S", null, "owner"));
+    b.set(doc(f, "teams", "t2", "offices", "o1"), { name: "Office 1", leaderTitle: "Office 1 Team Leader", order: 0, memberCode: "ZZZZ-9999" });
+    b.set(doc(f, "invites", "ZZZZ-9999"), { kind: "member", teamId: "t2", officeId: "o1", usedBy: null, createdBy: STRANGER, expiresAt: null });
+    b.set(doc(f, "users", STRANGER, "meta", "team"), { teamId: "t2" });
+    await assertSucceeds(b.commit());
+  });
+  it("you can't make yourself owner of someone else's team", async () => {
+    await assertFails(setDoc(doc(db(STRANGER), "teams", T, "members", STRANGER), member("S", null, "owner")));
+  });
+});

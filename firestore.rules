@@ -1,9 +1,169 @@
 rules_version = '2';
+
+// LumiTrack security rules.
+//
+// Personal data lives under users/{uid}. Teams live under teams/{teamId}, with
+//   offices/{officeId}                 name, leaderTitle, memberCode
+//   members/{uid}                      name, officeId, role (owner | leader | member), status (pending | active), ...
+//   members/{uid}/private/contact      whatsapp (leaders only)
+// and invites/{code} holds invite codes (office member codes, and one-time leader codes).
+//
+// Who can do what:
+// - The owner (overall team leader) can see and manage everyone.
+// - An office team leader can see and manage the members of their own office.
+// - Members see their own data, plus the team's member list (names, offices, roles, birthdays).
+// - Nobody can give themselves a role: roles come only from an owner, or a one-time leader invite.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Each user can read and write only their own data.
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function docs() { return /databases/$(database)/documents; }
+
+    // A member record as it stands, or as it will stand once this write (or batch) is applied.
+    function memberPath(t, uid) { return /databases/$(database)/documents/teams/$(t)/members/$(uid); }
+    function isMember(t, uid) { return exists(memberPath(t, uid)); }
+    function activeMember(t, uid) { return isMember(t, uid) && get(memberPath(t, uid)).data.status == 'active'; }
+
+    // The signed-in person leads this office: they are the owner, or that office's team leader.
+    function leadsOffice(t, office) {
+      let m = get(memberPath(t, me())).data;
+      return isMember(t, me()) && m.status == 'active'
+        && (m.role == 'owner' || (m.role == 'leader' && m.officeId == office));
+    }
+    // The same, judged on the state after this batch (used when a team is set up in one go).
+    function leadsOfficeAfter(t, office) {
+      let m = getAfter(memberPath(t, me())).data;
+      return existsAfter(memberPath(t, me())) && m.status == 'active'
+        && (m.role == 'owner' || (m.role == 'leader' && m.officeId == office));
+    }
+    function isOwner(t) { return isMember(t, me()) && get(memberPath(t, me())).data.role == 'owner'
+      && get(memberPath(t, me())).data.status == 'active'; }
+    function isOwnerAfter(t) { return getAfter(/databases/$(database)/documents/teams/$(t)).data.ownerUid == me(); }
+
+    // The signed-in person leads the office this user is an active member of.
+    function leadsUser(uid) {
+      let ptr = /databases/$(database)/documents/users/$(uid)/meta/team;
+      return exists(ptr) && leadsMember(get(ptr).data.teamId, uid);
+    }
+    function leadsMember(t, uid) {
+      return activeMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId);
+    }
+
+    function changes() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function validName(n) { return n is string && n.size() > 0 && n.size() <= 60; }
+    function validProfile(d) {
+      return validName(d.name)
+        && d.freeDay in ['sat', 'sun', 'none']
+        && (d.birthday == null || (d.birthday is string && d.birthday.matches('^[0-1][0-9]-[0-3][0-9]$')));
+    }
+
+    // ---------- Personal data ----------
+    // Your own data is yours. Your team leaders can read it (never change it).
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if signedIn() && me() == uid;
+      allow read: if signedIn() && leadsUser(uid);
+    }
+
+    // ---------- Teams ----------
+    match /teams/{t} {
+      allow read: if signedIn() && isMember(t, me());
+      allow create: if signedIn() && request.resource.data.ownerUid == me()
+        && validName(request.resource.data.name);
+      // Only the owner changes team settings, and the owner can't be changed here.
+      allow update: if signedIn() && resource.data.ownerUid == me()
+        && request.resource.data.ownerUid == me();
+
+      match /offices/{o} {
+        allow read: if signedIn() && isMember(t, me());
+        allow create, delete: if signedIn() && isOwnerAfter(t);
+        // The owner edits anything; an office's own leader can only replace its member code (reset the link).
+        allow update: if signedIn() && (isOwnerAfter(t)
+          || (leadsOffice(t, o) && changes().hasOnly(['memberCode'])));
+      }
+
+      match /members/{uid} {
+        // Active members see the member list; someone waiting for approval sees only their own record.
+        allow read: if signedIn() && (activeMember(t, me()) || me() == uid);
+
+        allow create: if signedIn() && me() == uid && validProfile(request.resource.data)
+          && request.resource.data.keys().hasOnly(['name', 'officeId', 'role', 'status', 'freeDay', 'birthday', 'invite', 'joinedAt'])
+          && (
+            // The owner's own record, created together with the team.
+            (request.resource.data.role == 'owner' && request.resource.data.status == 'active'
+              && request.resource.data.officeId == null && isOwnerAfter(t))
+            // A member joining with their office's code: waits for approval.
+            || (request.resource.data.role == 'member' && request.resource.data.status == 'pending'
+              && memberInviteFor(request.resource.data.invite, t, request.resource.data.officeId))
+            // An office team leader joining with a one-time leader invite, claimed in the same batch.
+            || (request.resource.data.role == 'leader' && request.resource.data.status == 'active'
+              && leaderInviteClaimed(request.resource.data.invite, t, request.resource.data.officeId))
+          );
+
+        allow update: if signedIn() && (
+          // Yourself: your profile only.
+          (me() == uid && changes().hasOnly(['name', 'freeDay', 'birthday']) && validProfile(request.resource.data))
+          // An office's leader (or the owner): approve a member of that office.
+          || (resource.data.role == 'member' && leadsOffice(t, resource.data.officeId)
+            && changes().hasOnly(['status', 'joinedAt']) && request.resource.data.status == 'active')
+          // The owner: make someone a leader or a member, or move them to another office.
+          || (isOwner(t) && resource.data.role != 'owner'
+            && changes().hasOnly(['role', 'officeId', 'status', 'joinedAt'])
+            && request.resource.data.role in ['leader', 'member']
+            && exists(/databases/$(database)/documents/teams/$(t)/offices/$(request.resource.data.officeId)))
+        );
+
+        // Leave the team yourself, or be removed (declined) by your office's leader or the owner.
+        allow delete: if signedIn() && resource.data.role != 'owner' && (
+          me() == uid
+          || isOwner(t)
+          || (resource.data.role == 'member' && leadsOffice(t, resource.data.officeId))
+        );
+
+        // A member's WhatsApp number: only they and their leaders can see it.
+        match /private/{d} {
+          allow read, write: if signedIn() && me() == uid;
+          allow read: if signedIn() && leadsMember(t, uid);
+          // Removed or declined: the leader who removes them clears it too.
+          allow delete: if signedIn() && isMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId);
+        }
+      }
+    }
+
+    // ---------- Invite codes ----------
+    function invitePath(code) { return /databases/$(database)/documents/invites/$(code); }
+    function memberInviteFor(code, t, office) {
+      let inv = get(invitePath(code)).data;
+      return code is string && exists(invitePath(code))
+        && inv.kind == 'member' && inv.teamId == t && inv.officeId == office;
+    }
+    function leaderInviteClaimed(code, t, office) {
+      let before = get(invitePath(code)).data;
+      let after = getAfter(invitePath(code)).data;
+      return code is string && exists(invitePath(code))
+        && before.kind == 'leader' && before.teamId == t && before.officeId == office
+        && before.usedBy == null && after.usedBy == me();
+    }
+
+    match /invites/{code} {
+      // Anyone signed in can look up a code they were given (but not list codes).
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.createdBy == me()
+        && request.resource.data.usedBy == null
+        && (
+          (request.resource.data.kind == 'member'
+            && leadsOfficeAfter(request.resource.data.teamId, request.resource.data.officeId))
+          || (request.resource.data.kind == 'leader' && request.resource.data.expiresAt is int
+            && isOwnerAfter(request.resource.data.teamId))
+        );
+      // Claiming a one-time leader invite: once, before it expires.
+      allow update: if signedIn() && resource.data.kind == 'leader' && resource.data.usedBy == null
+        && request.time.toMillis() < resource.data.expiresAt
+        && changes().hasOnly(['usedBy']) && request.resource.data.usedBy == me();
+      allow delete: if signedIn() && (
+        (resource.data.kind == 'member' && leadsOffice(resource.data.teamId, resource.data.officeId))
+        || isOwner(resource.data.teamId)
+      );
     }
   }
 }

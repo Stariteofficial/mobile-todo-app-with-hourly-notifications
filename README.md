@@ -11,7 +11,7 @@ A daily todo list for your Android phone and Windows PC, synced between them, wi
 1. Go to <https://console.firebase.google.com>, click **Create a project**, name it e.g. `daily-todo`. You can turn Google Analytics off.
 2. **Build → Authentication → Get started → Email/Password → Enable → Save.**
 3. **Build → Firestore Database → Create database.** Pick a location near you and choose **production mode**.
-4. In Firestore, open the **Rules** tab, replace everything with the contents of [`firestore.rules`](firestore.rules), and click **Publish**. This makes sure only you can read your tasks.
+4. In Firestore, open the **Rules** tab, replace everything with the contents of [`firestore.rules`](firestore.rules), and click **Publish**. These rules make sure only you (and, if you join a team, your team leaders) can read your tasks. Publish them again whenever `firestore.rules` changes.
 5. Click the gear icon → **Project settings** → under **Your apps** click the **`</>`** (Web) icon, register a web app (e.g. `LumiTrack`) (no hosting needed), and copy the `firebaseConfig` values into [`src/firebase-config.ts`](src/firebase-config.ts).
 
 ### 2. Build the apps
@@ -76,3 +76,16 @@ To make each new APK install as an update over the previous one, every build mus
 - `ANDROID_KEYSTORE_PASSWORD`: its password (key alias `dailytodo`)
 
 Without them, builds are signed with a temporary key: they still install, but you must uninstall the previous version first (your tasks are safe in Firebase).
+
+## Teams
+
+A team has an overall team leader (👑), offices with their own team leaders (⭐), and members. Members' lists are visible to the overall team leader and their own office's team leader. See [`docs/TEAM_PLAN.md`](docs/TEAM_PLAN.md) for the full plan.
+
+- **Create a team:** Settings → Team → Create a team. You become the overall team leader, and a **Team** tab appears.
+- **Invite members:** Team tab → Invite to Office N → **Share on WhatsApp**. New members enter the code in Settings → Team → Join a team, then wait for approval by their office's team leader or the overall team leader.
+- **Office team leaders:** Team tab → **Invite team leader** makes a one-time code (valid 7 days), or open a member and tap **Make Office N Team Leader**.
+- Who can do what is enforced by [`firestore.rules`](firestore.rules), not only by the app. To test the rules (needs Java):
+
+  ```bash
+  npx firebase-tools emulators:exec --only firestore --project demo-todo "npm run test:rules"
+  ```

@@ -7,10 +7,12 @@ import { exactAlarmState, isAndroid, isDesktop, permissionState, requestExactAla
 import { Theme, getTheme, setTheme } from "../theme";
 import { playTick, setSoundOn, soundOn } from "../sound";
 import { quoteOn, setQuoteOn } from "../quotes";
+import { TeamState } from "../team";
+import { TeamSettings } from "./team/TeamSettings";
 
 const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
 
-export function SettingsView({ uid, user, settings, tasks }: { uid: string; user: User; settings: Settings; tasks: Task[] }) {
+export function SettingsView({ uid, user, settings, tasks, team }: { uid: string; user: User; settings: Settings; tasks: Task[]; team: TeamState }) {
   const [perm, setPerm] = useState<string>("…");
   const [theme, setThemeState] = useState<Theme>(getTheme());
   const [startAtLogin, setStartAtLogin] = useState<boolean | null>(null);
@@ -127,6 +129,8 @@ export function SettingsView({ uid, user, settings, tasks }: { uid: string; user
           </div>
         </>
       )}
+
+      <TeamSettings uid={uid} t={team} />
 
       <h2>Account</h2>
       <div className="card-group">

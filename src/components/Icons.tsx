@@ -12,3 +12,6 @@ export const SettingsIcon = () => (
 export const WeekIcon = () => (
   <svg {...base}><rect x="3" y="4" width="18" height="17" rx="3" /><path d="M3 9h18M8 2.5v3M16 2.5v3M7.5 14h2M11 14h2M14.5 14h2" /></svg>
 );
+export const TeamIcon = () => (
+  <svg {...base}><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.6c2.6.2 4.5 2.1 4.5 4.9" /></svg>
+);

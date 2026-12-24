@@ -11,9 +11,11 @@ import { AuthScreen } from "./components/AuthScreen";
 import { TodayView } from "./components/TodayView";
 import { HistoryView } from "./components/HistoryView";
 import { SettingsView } from "./components/SettingsView";
-import { HistoryIcon, SettingsIcon, TodayIcon, WeekIcon } from "./components/Icons";
+import { HistoryIcon, SettingsIcon, TeamIcon, TodayIcon, WeekIcon } from "./components/Icons";
+import { TeamView } from "./components/team/TeamView";
+import { isLeader, officesLedBy, useTeam } from "./team";
 
-type Tab = "today" | "week" | "history" | "settings";
+type Tab = "today" | "week" | "team" | "history" | "settings";
 
 export default function App() {
   if (!configured) {
@@ -43,7 +45,14 @@ function Main({ user }: { user: User }) {
   const uid = user.uid;
   const today = useToday();
   const data = useData(uid);
+  const team = useTeam(uid);
+  const leader = isLeader(team.me);
+  const led = officesLedBy(team.me, team.offices).map((o) => o.id);
+  const waiting = leader ? team.members.filter((m) => m.status === "pending" && led.includes(m.officeId ?? "")).length : 0;
   const [tab, setTab] = useState<Tab>("today");
+  const tabs: Tab[] = leader ? ["today", "week", "team", "history", "settings"] : ["today", "week", "history", "settings"];
+  // Lost the leader role while on the Team tab.
+  useEffect(() => { if (tab === "team" && team.loaded && !leader) setTab("today"); }, [tab, team.loaded, leader]);
   // Bumped when the quotes setting changes, so the widgets get updated.
   const [prefs, setPrefs] = useState(0);
   useEffect(() => {
@@ -104,9 +113,9 @@ function Main({ user }: { user: User }) {
     <div className="app">
       <header className="top">
         <div>
-          <h1>{tab === "today" ? "Today" : tab === "week" ? "This week" : tab === "history" ? "History" : "Settings"}</h1>
+          <h1>{tab === "today" ? "Today" : tab === "week" ? "This week" : tab === "team" ? "Team" : tab === "history" ? "History" : "Settings"}</h1>
           <div className="sub">
-            {tab === "week" ? weekLabel(week) : new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+            {tab === "team" ? team.team?.name ?? "" : tab === "week" ? weekLabel(week) : new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
           </div>
         </div>
         {streak.current > 0 && (
@@ -119,14 +128,18 @@ function Main({ user }: { user: User }) {
       <main>
         {tab === "today" && <TodayView uid={uid} tasks={data.tasks} view={view} today={today} settings={data.settings} loaded={data.loaded} />}
         {tab === "week" && <WeekView uid={uid} goals={data.goals} week={week} settings={data.settings} />}
+        {tab === "team" && leader && <TeamView uid={uid} t={team} />}
         {tab === "history" && <HistoryView tasks={data.tasks} goals={data.goals} stats={data.stats} today={today} streak={streak} />}
-        {tab === "settings" && <SettingsView uid={uid} user={user} settings={data.settings} tasks={data.tasks} />}
+        {tab === "settings" && <SettingsView uid={uid} user={user} settings={data.settings} tasks={data.tasks} team={team} />}
       </main>
 
       <nav className="tabs">
-        {(["today", "week", "history", "settings"] as Tab[]).map((t) => (
+        {tabs.map((t) => (
           <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-            <span className="icon">{t === "today" ? <TodayIcon /> : t === "week" ? <WeekIcon /> : t === "history" ? <HistoryIcon /> : <SettingsIcon />}</span>
+            <span className="icon">
+              {t === "today" ? <TodayIcon /> : t === "week" ? <WeekIcon /> : t === "team" ? <TeamIcon /> : t === "history" ? <HistoryIcon /> : <SettingsIcon />}
+              {t === "team" && waiting > 0 && <span className="dot">{waiting}</span>}
+            </span>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
         ))}

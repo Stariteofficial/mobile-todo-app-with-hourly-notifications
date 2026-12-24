@@ -209,3 +209,48 @@ section { margin-bottom: 14px; }
 .stepper b { min-width: 48px; text-align: center; }
 .list.goals { margin-bottom: 14px; }
 .history-h { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 18px 4px 0; }
+
+/* Team */
+.tabs button .icon { position: relative; }
+.tabs .dot {
+  position: absolute; top: -3px; right: -10px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px;
+  background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center;
+}
+.pad { padding: 14px; }
+.card-group.pad + .card-group.pad { margin-top: 10px; }
+.form { display: flex; flex-direction: column; gap: 14px; }
+.form label { display: flex; flex-direction: column; gap: 5px; }
+.form label > span, .form .label { font-size: 13px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 5px; }
+.form input:not([type="checkbox"]) { width: 100%; }
+.form .check-row { flex-direction: row; align-items: center; gap: 10px; }
+.form .check-row > span { font-size: 15px; font-weight: 400; color: var(--text); margin: 0; }
+.form .muted.small { margin-top: 4px; }
+.form .seg { margin: 0; }
+.birthday { margin-top: 8px; }
+.office-row { margin-bottom: 6px; }
+.office-row input { flex: 1; }
+.office-edit { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.actions.wrap { flex-wrap: wrap; justify-content: flex-start; margin-top: 10px; }
+button.danger { color: var(--danger); }
+button.link { border: 0; background: none; color: var(--accent); padding: 4px 0; font-weight: 600; }
+.join-title { margin: 0 0 2px; font-size: 20px; }
+.notice { background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; margin: 12px 0 4px; }
+.notice p { margin: 6px 0 0; }
+.share-code .code {
+  font-size: 24px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; color: var(--accent); margin-bottom: 4px;
+}
+.team .seg { display: flex; }
+.team .seg button { flex: 1; }
+.member { border-bottom: 1px solid var(--line); }
+.member:last-child { border-bottom: 0; }
+.member .member-head { width: 100%; border: 0; border-radius: 0; background: none; text-align: left; justify-content: flex-start; border-bottom: 0; }
+.member-name { flex: 1; }
+.member-name .badge { display: inline-block; margin-top: 3px; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+  display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none;
+}
+.member-body { padding: 0 14px 14px 60px; }
+.form .inline.birthday { justify-content: flex-start; }
+.row > button, .row .inline > button, .actions > button { white-space: nowrap; }

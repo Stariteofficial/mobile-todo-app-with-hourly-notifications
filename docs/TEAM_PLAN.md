@@ -258,10 +258,15 @@ Two moments each day, like the paper routine:
 
 ## Phases
 
+**Progress:** Phase 1 is built, except the join web page and app download for members (see the note under
+Phase 1). Members join by typing an invite code that leaders share on WhatsApp.
+
 1. **Foundation:** the team, offices and roles with editable display titles (Mr. Joseph Alalade, Office 1 and
    Office 2 Team Leader); onboarding (one-time leader links, office member links and codes, the join web page,
    the join notice, approval); member names and free-day setting; the rules for who
    sees what; Mr. Alalade's existing account carries over.
+   - *Built without the join web page for now:* the repository is private, so it can't host the page or let members
+     download the app. Options: Firebase Hosting (free, needs a one-time setup) or making the repository public.
 2. **Check-in/check-out + leader dashboard + assigned tasks:** the Post today's list button, automatic
    check-out and the 11 AM reminder; the office dashboards with each member's status, progress and streak;
    viewing a member's full lists; assigning tasks and weekly goals.
