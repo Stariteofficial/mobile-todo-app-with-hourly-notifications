@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { User } from "firebase/auth";
 import { configured } from "./firebase";
-import { activeOn, dayView, streaks, weekLabel, weekOf, weekView } from "./logic";
+import { MemberStatus, activeOn, autoCheck, dayView, isFreeDay, lastCheckIn, streaks, weekLabel, weekOf, weekView } from "./logic";
 import { ADD_EVENT, ADD_GOAL_EVENT, JOIN_EVENT, PENDING_JOIN, updateWidget } from "./widget";
 import { WeekView } from "./components/WeekView";
 import { QUOTES_CHANGED } from "./quotes";
@@ -13,7 +13,7 @@ import { HistoryView } from "./components/HistoryView";
 import { SettingsView } from "./components/SettingsView";
 import { HistoryIcon, SettingsIcon, TeamIcon, TodayIcon, WeekIcon } from "./components/Icons";
 import { TeamView } from "./components/team/TeamView";
-import { isLeader, officesLedBy, useTeam } from "./team";
+import { isLeader, officesLedBy, saveStatus, useTeam } from "./team";
 
 type Tab = "today" | "week" | "team" | "history" | "settings";
 
@@ -71,10 +71,17 @@ function Main({ user }: { user: User }) {
     permissionState().then((p) => { if (p === "prompt") requestPermission(); });
   }, []);
 
-  // Keep hourly reminders in step with the list.
+  // Team members in an office check in and out each day.
+  const inOffice = team.me?.status === "active" && !!team.me.officeId;
+  const deadline = team.team?.checkInDeadline ?? "12:00";
+  const freeDay = team.me?.freeDay ?? "none";
+  const todayStat = data.stats[today];
+  const checkedInToday = !!todayStat?.checkInAt;
+
+  // Keep hourly reminders (and the check-in reminder) in step with the list.
   useEffect(() => {
-    if (data.loaded) updateReminders(data.tasks, data.settings, data.goals);
-  }, [data.tasks, data.settings, data.goals, data.loaded]);
+    if (data.loaded) updateReminders(data.tasks, data.settings, data.goals, inOffice ? { deadline, freeDay, checkedInToday } : null);
+  }, [data.tasks, data.settings, data.goals, data.loaded, inOffice, deadline, freeDay, checkedInToday]);
 
   // Keep the Android home-screen widgets up to date.
   useEffect(() => {
@@ -104,14 +111,30 @@ function Main({ user }: { user: User }) {
     };
   }, []);
 
-  // Record today's progress (used for streaks and history).
+  // Record today's progress (used for streaks and history), and check out automatically when everything's done.
   useEffect(() => {
     if (!data.loaded) return;
     const s = data.stats[today];
-    if (!s || s.total !== view.total || s.done !== view.doneCount) {
-      saveDayStat(uid, { date: today, total: view.total, done: view.doneCount });
+    const check = inOffice && data.statsLoaded ? autoCheck(s, view.total, view.doneCount, Date.now()) : null;
+    if (!s || s.total !== view.total || s.done !== view.doneCount || check) {
+      saveDayStat(uid, { date: today, total: view.total, done: view.doneCount, ...check });
     }
-  }, [data.loaded, today, view.total, view.doneCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data.loaded, data.statsLoaded, today, view.total, view.doneCount, inOffice, data.stats[today]?.checkOutAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Share today's status with your team leaders' dashboard.
+  const lastStatus = useRef("");
+  useEffect(() => {
+    if (!data.loaded || !data.statsLoaded || !inOffice || !team.teamId) return;
+    const st: MemberStatus = {
+      day: today, officeId: team.me!.officeId, total: view.total, done: view.doneCount,
+      checkInAt: todayStat?.checkInAt ?? null, checkOutAt: todayStat?.checkOutAt ?? null,
+      lastCheckInDay: lastCheckIn(data.stats), streak: streak.current, goalsTotal: wv.total, goalsDone: wv.doneCount, updatedAt: 0,
+    };
+    const key = JSON.stringify(st);
+    if (key === lastStatus.current) return;
+    lastStatus.current = key;
+    saveStatus(team.teamId, uid, { ...st, updatedAt: Date.now() }).catch(() => { lastStatus.current = ""; });
+  }, [data.loaded, inOffice, team.teamId, team.me, today, view.total, view.doneCount, todayStat, data.stats, streak.current, wv.total, wv.doneCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="app">
@@ -130,9 +153,12 @@ function Main({ user }: { user: User }) {
       </header>
 
       <main>
-        {tab === "today" && <TodayView uid={uid} tasks={data.tasks} view={view} today={today} settings={data.settings} loaded={data.loaded} />}
+        {tab === "today" && (
+          <TodayView uid={uid} tasks={data.tasks} view={view} today={today} settings={data.settings} loaded={data.loaded}
+            checkIn={inOffice ? { stat: todayStat, deadline, freeDay: isFreeDay(today, freeDay) } : null} />
+        )}
         {tab === "week" && <WeekView uid={uid} goals={data.goals} week={week} settings={data.settings} />}
-        {tab === "team" && leader && <TeamView uid={uid} t={team} />}
+        {tab === "team" && leader && <TeamView uid={uid} t={team} today={today} />}
         {tab === "history" && <HistoryView tasks={data.tasks} goals={data.goals} stats={data.stats} today={today} streak={streak} />}
         {tab === "settings" && <SettingsView uid={uid} user={user} settings={data.settings} tasks={data.tasks} team={team} />}
       </main>

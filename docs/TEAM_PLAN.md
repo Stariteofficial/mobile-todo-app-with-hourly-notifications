@@ -258,8 +258,11 @@ Two moments each day, like the paper routine:
 
 ## Phases
 
-**Progress:** Phase 1 is built, except the join web page and app download for members (see the note under
-Phase 1). Members join by typing an invite code that leaders share on WhatsApp.
+**Progress:** Phases 1 and 2 are built. Members join with a link or code from the download page
+(daily-todo-5ec5d.web.app); app files are in the public `lumitrack-downloads` repository.
+Phase 2 notes: a member's dashboard status updates when they open LumiTrack (or tick from a widget or
+notification), while missed check-ins are worked out from their last check-in, so they count even if
+the app isn't opened. Mr. Alalade can change the check-in deadline in team settings.
 
 1. **Foundation:** the team, offices and roles with editable display titles (Mr. Joseph Alalade, Office 1 and
    Office 2 Team Leader); onboarding (one-time leader links, office member links and codes, the join web page,

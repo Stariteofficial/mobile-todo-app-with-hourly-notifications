@@ -122,3 +122,49 @@ describe("weekly goals", () => {
     expect(weeklyNudge([goal({})], { ...s, weeklyNudge: false }, new Date(2026, 11, 22, 10))).toBeNull();
   });
 });
+
+import { autoCheck, checkInReminders, checkState, isLate, missedRun, lastCheckIn, MemberStatus } from "./logic";
+
+describe("team check-in", () => {
+  const at = (day: string, h: number, m = 0) => { const d = new Date(day + "T00:00:00"); d.setHours(h, m); return d.getTime(); };
+  it("late means at or after the deadline", () => {
+    expect(isLate(at("2026-03-09", 11, 59), "12:00")).toBe(false);
+    expect(isLate(at("2026-03-09", 12, 0), "12:00")).toBe(true);
+    expect(isLate(at("2026-03-09", 13, 15), "12:00")).toBe(true);
+  });
+  it("checks out when everything is done, and back in when a task is added", () => {
+    expect(autoCheck({ date: "d", total: 3, done: 2, checkInAt: 1 }, 3, 3, 9)).toEqual({ checkOutAt: 9 });
+    expect(autoCheck(undefined, 2, 2, 9)).toEqual({ checkInAt: 9, checkOutAt: 9 });
+    expect(autoCheck({ date: "d", total: 3, done: 3, checkInAt: 1, checkOutAt: 5 }, 4, 3, 9)).toEqual({ checkOutAt: null });
+    expect(autoCheck({ date: "d", total: 3, done: 3, checkInAt: 1, checkOutAt: 5 }, 3, 3, 9)).toBeNull();
+    expect(autoCheck(undefined, 0, 0, 9)).toBeNull();
+    expect(autoCheck({ date: "d", total: 2, done: 1, checkInAt: 1 }, 2, 1, 9)).toBeNull();
+  });
+  it("dashboard state", () => {
+    const s = (p: Partial<MemberStatus>): MemberStatus => ({ day: "2026-03-09", officeId: "o", total: 3, done: 1, checkInAt: null, checkOutAt: null, lastCheckInDay: null, streak: 0, goalsTotal: 0, goalsDone: 0, updatedAt: 0, ...p });
+    expect(checkState(undefined, "2026-03-09", "12:00", "sun")).toBe("none");
+    expect(checkState(s({ checkInAt: at("2026-03-09", 8, 42) }), "2026-03-09", "12:00", "sun")).toBe("in");
+    expect(checkState(s({ checkInAt: at("2026-03-09", 13) }), "2026-03-09", "12:00", "sun")).toBe("late");
+    expect(checkState(s({ checkInAt: 1, checkOutAt: 2 }), "2026-03-09", "12:00", "sun")).toBe("out");
+    expect(checkState(s({ day: "2026-03-08", checkInAt: 1 }), "2026-03-09", "12:00", "sun")).toBe("none"); // yesterday's
+    expect(checkState(undefined, "2026-03-08", "12:00", "sun")).toBe("free"); // Sunday
+  });
+  it("counts missed working days in a row, skipping the free day", () => {
+    // Mon 2026-03-09. Last check-in Wed 03-04; Thu, Fri, Sat count, Sun is free → 3 by Monday.
+    expect(missedRun("2026-03-04", "2026-01-01", "2026-03-09", "sun")).toBe(4 - 1);
+    expect(missedRun("2026-03-08", "2026-01-01", "2026-03-09", "sun")).toBe(0);
+    expect(missedRun(null, "2026-03-06", "2026-03-09", "none")).toBe(3);
+    expect(missedRun(null, "2026-03-09", "2026-03-09", "none")).toBe(0);
+  });
+  it("finds the last check-in", () => {
+    expect(lastCheckIn({ "2026-03-02": { date: "", total: 1, done: 1, checkInAt: 5 }, "2026-03-05": { date: "", total: 1, done: 0 } })).toBe("2026-03-02");
+    expect(lastCheckIn({})).toBeNull();
+  });
+  it("reminds an hour before the deadline on working days", () => {
+    const now = new Date(2026, 2, 7, 9, 0); // Saturday 9 AM
+    const r = checkInReminders(now, "12:00", "sun", false);
+    expect(r.map((d) => [d.getDate(), d.getHours()])).toEqual([[7, 11], [9, 11], [10, 11]]);
+    expect(checkInReminders(now, "12:00", "sun", true)[0].getDate()).toBe(9);
+    expect(checkInReminders(new Date(2026, 2, 9, 11, 30), "12:00", "none", false)[0].getDate()).toBe(10);
+  });
+});

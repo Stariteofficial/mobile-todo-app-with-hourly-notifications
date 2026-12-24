@@ -15,6 +15,10 @@ export interface Task {
   /** Repeating tasks: the days it was done on. */
   doneDates: string[];
   createdAt: number;
+  /** Assigned by a team leader: the assignment's id, who sent it and the label members see ("Office 1 Team Leader"). */
+  assignedBy?: string;
+  fromLabel?: string;
+  teamId?: string;
 }
 
 export interface Settings {
@@ -40,6 +44,9 @@ export interface DayStat {
   date: string;
   total: number;
   done: number;
+  /** Team members: when they posted the day's list (check-in) and when everything got done (check-out). */
+  checkInAt?: number | null;
+  checkOutAt?: number | null;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -227,6 +234,9 @@ export interface Goal {
   counts: Record<string, number>;
   order: number;
   createdAt: number;
+  assignedBy?: string;
+  fromLabel?: string;
+  teamId?: string;
 }
 
 /** Monday of the week containing this day. */
@@ -296,4 +306,109 @@ export function weeklyNudge(goals: Goal[], s: Settings, now: Date): { at: Date; 
   const week = weekOf(dayKey(at));
   const left = weekView(goals, week).active.length;
   return left > 0 ? { at, left } : null;
+}
+
+// ---------- Team check-in and check-out ----------
+
+/** "12:00" → minutes after midnight. */
+export const minutesOf = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + (m || 0);
+};
+
+/** A time of day like "12 PM" or "11:30 AM". */
+export function clockLabel(at: Date | number): string {
+  const d = new Date(at);
+  return d.toLocaleTimeString([], d.getMinutes() ? { hour: "numeric", minute: "2-digit" } : { hour: "numeric" });
+}
+
+export function deadlineLabel(hhmm: string): string {
+  const m = minutesOf(hhmm);
+  return clockLabel(new Date(2000, 0, 1, Math.floor(m / 60), m % 60));
+}
+
+/** Was this check-in at or after the deadline on its day? ("by 12 PM" means before 12:00.) */
+export function isLate(checkInAt: number, deadline: string): boolean {
+  const d = new Date(checkInAt);
+  return d.getHours() * 60 + d.getMinutes() >= minutesOf(deadline);
+}
+
+/**
+ * The automatic part of check-in and check-out, given today's totals and what's saved.
+ * Returns the fields to save, or null if nothing changes.
+ * - Everything done → checked out (and checked in too, if they never posted).
+ * - A task added after checking out → back to checked in.
+ */
+export function autoCheck(saved: DayStat | undefined, total: number, done: number, now: number):
+  Partial<Pick<DayStat, "checkInAt" | "checkOutAt">> | null {
+  const inAt = saved?.checkInAt ?? null;
+  const outAt = saved?.checkOutAt ?? null;
+  const allDone = total > 0 && done >= total;
+  if (allDone && !outAt) return inAt ? { checkOutAt: now } : { checkInAt: now, checkOutAt: now };
+  if (!allDone && outAt) return { checkOutAt: null };
+  return null;
+}
+
+export type CheckState = "free" | "none" | "in" | "late" | "out" | "empty";
+
+export interface MemberStatus {
+  /** The day these numbers are for. */
+  day: string;
+  officeId: string | null;
+  total: number;
+  done: number;
+  checkInAt: number | null;
+  checkOutAt: number | null;
+  /** The last day they checked in, or null if never. */
+  lastCheckInDay: string | null;
+  streak: number;
+  goalsTotal: number;
+  goalsDone: number;
+  updatedAt: number;
+}
+
+export const FREE_DAY_NUMBER: Record<string, number | null> = { sat: 6, sun: 0, none: null };
+
+export const isFreeDay = (day: string, freeDay: string) => parseDay(day).getDay() === FREE_DAY_NUMBER[freeDay];
+
+/** A member's check-in state today, for the dashboard. */
+export function checkState(s: MemberStatus | undefined, today: string, deadline: string, freeDay: string): CheckState {
+  const fresh = s && s.day === today;
+  if (fresh && s.checkOutAt) return "out";
+  if (fresh && s.checkInAt) return isLate(s.checkInAt, deadline) ? "late" : "in";
+  if (isFreeDay(today, freeDay)) return "free";
+  return "none";
+}
+
+/**
+ * Working days in a row, up to yesterday, with no check-in (free days don't count).
+ * Counting starts after their last check-in, or the day they joined.
+ */
+export function missedRun(lastCheckInDay: string | null, joinedDay: string, today: string, freeDay: string): number {
+  const from = lastCheckInDay && lastCheckInDay >= joinedDay ? addDays(lastCheckInDay, 1) : joinedDay;
+  let n = 0;
+  for (let d = from; d < today && n < 366; d = addDays(d, 1)) if (!isFreeDay(d, freeDay)) n++;
+  return n;
+}
+
+/** The last day with a check-in, from the saved days. */
+export function lastCheckIn(stats: Record<string, DayStat>): string | null {
+  let last: string | null = null;
+  for (const [d, s] of Object.entries(stats)) if (s.checkInAt && (!last || d > last)) last = d;
+  return last;
+}
+
+/** The next check-in reminders (an hour before the deadline), on working days without a check-in. */
+export function checkInReminders(now: Date, deadline: string, freeDay: string, checkedInToday: boolean, count = 3): Date[] {
+  const m = minutesOf(deadline) - 60;
+  const out: Date[] = [];
+  for (let i = 0; i < 8 && out.length < count; i++) {
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, Math.floor(m / 60), m % 60);
+    if (at <= now) continue;
+    const day = dayKey(at);
+    if (isFreeDay(day, freeDay)) continue;
+    if (i === 0 && checkedInToday) continue;
+    out.push(at);
+  }
+  return out;
 }

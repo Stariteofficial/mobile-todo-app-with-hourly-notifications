@@ -41,6 +41,8 @@ export interface Data {
   stats: Record<string, DayStat>;
   /** True once the task list is trustworthy (loaded from the server, or a non-empty cache). */
   loaded: boolean;
+  /** True once the day records have loaded (so check-in times aren't overwritten). */
+  statsLoaded: boolean;
 }
 
 export function useData(uid: string): Data {
@@ -49,6 +51,7 @@ export function useData(uid: string): Data {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [stats, setStats] = useState<Record<string, DayStat>>({});
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [statsLoaded, setStatsLoaded] = useState(false);
 
   useEffect(() => {
     const u1 = onSnapshot(tasksCol(uid), { includeMetadataChanges: true }, (snap) => {
@@ -62,6 +65,7 @@ export function useData(uid: string): Data {
       const out: Record<string, DayStat> = {};
       snap.docs.forEach((d) => (out[d.id] = { ...(d.data() as DayStat), date: d.id }));
       setStats(out);
+      setStatsLoaded(true);
     });
     const u4 = onSnapshot(goalsCol(uid), (snap) =>
       setGoals(snap.docs.map((d) => withGoalDefaults(d.data(), d.id))),
@@ -74,7 +78,7 @@ export function useData(uid: string): Data {
     };
   }, [uid]);
 
-  return { tasks, goals, settings, stats, loaded };
+  return { tasks, goals, settings, stats, loaded, statsLoaded };
 }
 
 // Writes are not awaited by the UI: Firestore applies them to the local cache
@@ -121,8 +125,14 @@ export function saveSettings(uid: string, patch: Partial<Settings>) {
   return setDoc(settingsDoc(uid), patch, { merge: true });
 }
 
-export function saveDayStat(uid: string, s: DayStat) {
-  return setDoc(dayDoc(uid, s.date), { total: s.total, done: s.done });
+export function saveDayStat(uid: string, s: Partial<DayStat> & { date: string }) {
+  const { date, ...rest } = s;
+  return setDoc(dayDoc(uid, date), rest, { merge: true });
+}
+
+/** Team check-in: "Post today's list". */
+export function postList(uid: string, day: string) {
+  return setDoc(dayDoc(uid, day), { checkInAt: Date.now() }, { merge: true });
 }
 
 // ---------- Weekly goals ----------

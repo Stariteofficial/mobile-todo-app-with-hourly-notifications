@@ -6,7 +6,16 @@ import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { auth } from "./firebase";
-import { Goal, Settings, Task, activeOn, dayKey, isQuietHour, reminderText, upcomingReminders, weeklyNudge } from "./logic";
+import {
+  Goal, Settings, Task, activeOn, checkInReminders, dayKey, deadlineLabel, isQuietHour, reminderText, upcomingReminders, weeklyNudge,
+} from "./logic";
+
+/** Team members: when to remind them to check in. */
+export type CheckInInfo = { deadline: string; freeDay: string; checkedInToday: boolean } | null;
+
+function checkInText(deadline: string) {
+  return { title: "Time to check in", body: `Add today's tasks and tap “Post today's list” before ${deadlineLabel(deadline)}.` };
+}
 import { markDoneById, saveSettings } from "./store";
 
 declare global {
@@ -87,11 +96,12 @@ export async function requestExactAlarms() {
 let lastScheduleKey = "";
 
 /** Android: replace the queued reminders with ones matching the current list. */
-async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[]) {
+async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[], checkIn: CheckInInfo) {
   await initAndroid();
   const slots = upcomingReminders(tasks, settings, new Date(), SCHEDULE_AHEAD);
   const nudge = weeklyNudge(goals, settings, new Date());
-  const key = JSON.stringify([slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]), nudge && [nudge.at.getTime(), nudge.left]]);
+  const checks = checkIn && settings.remindersOn ? checkInReminders(new Date(), checkIn.deadline, checkIn.freeDay, checkIn.checkedInToday) : [];
+  const key = JSON.stringify([slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]), nudge && [nudge.at.getTime(), nudge.left], checks.map((d) => d.getTime())]);
   if (key === lastScheduleKey) return;
   lastScheduleKey = key;
 
@@ -99,7 +109,7 @@ async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[])
   if (pending.notifications.length) {
     await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
   }
-  if ((await permissionState()) !== "granted" || (!slots.length && !nudge)) return;
+  if ((await permissionState()) !== "granted" || (!slots.length && !nudge && !checks.length)) return;
   // Exact timing needs the "Alarms & reminders" permission; without it Android may deliver a few minutes late.
   const exact = (await exactAlarmState()) === "granted";
   await LocalNotifications.schedule({
@@ -115,6 +125,14 @@ async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[])
       extra: { taskId: s.tasks[0].id },
     })),
   });
+  if (checks.length) {
+    await LocalNotifications.schedule({
+      notifications: checks.map((at, i) => ({
+        id: 3000 + i, ...checkInText(checkIn!.deadline), schedule: { at, allowWhileIdle: true },
+        isExactNotification: exact, channelId: CHANNEL, smallIcon: "ic_stat_todo",
+      })),
+    });
+  }
   if (nudge) {
     await LocalNotifications.schedule({
       notifications: [{
@@ -135,7 +153,7 @@ function nudgeText(left: number) {
 // Rebuilds run one at a time, and only for the newest list: if the list changes while a rebuild is
 // running, the next one starts after it finishes. Otherwise an older rebuild could finish last and
 // leave reminders with an out-of-date count.
-type ReminderInput = { tasks: Task[]; settings: Settings; goals: Goal[] };
+type ReminderInput = { tasks: Task[]; settings: Settings; goals: Goal[]; checkIn: CheckInInfo };
 let nextInput: ReminderInput | null = null;
 let rebuilding = false;
 
@@ -145,10 +163,10 @@ async function queueAndroid(input: ReminderInput) {
   rebuilding = true;
   try {
     while (nextInput) {
-      const { tasks, settings, goals } = nextInput;
+      const { tasks, settings, goals, checkIn } = nextInput;
       nextInput = null;
       try {
-        await scheduleAndroid(tasks, settings, goals);
+        await scheduleAndroid(tasks, settings, goals, checkIn);
       } catch (e) {
         lastScheduleKey = ""; // try again on the next change
         console.error("schedule failed", e);
@@ -160,13 +178,21 @@ async function queueAndroid(input: ReminderInput) {
 }
 
 // Desktop / browser: check every 20s whether a new hour has started.
-let latest: { tasks: Task[]; settings: Settings; goals: Goal[] } | null = null;
+let latest: ReminderInput | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 
 function tick() {
   if (!latest) return;
-  const { tasks, settings, goals } = latest;
+  const { tasks, settings, goals, checkIn } = latest;
   const now = new Date();
+  // The check-in reminder can fall on a half hour (deadline minus an hour).
+  if (checkIn && settings.remindersOn) {
+    const due = checkInReminders(new Date(now.getTime() - 5 * 60_000), checkIn.deadline, checkIn.freeDay, checkIn.checkedInToday, 1)[0];
+    if (due && due <= now && localStorage.getItem("lastCheckInReminder") !== String(due.getTime())) {
+      localStorage.setItem("lastCheckInReminder", String(due.getTime()));
+      showNow(checkInText(checkIn.deadline), "checkin");
+    }
+  }
   const hour = new Date(now);
   hour.setMinutes(0, 0, 0);
   const firedKey = "lastReminder";
@@ -187,12 +213,12 @@ function showNow({ title, body }: { title: string; body: string }, tag = "hourly
 }
 
 /** Call whenever tasks or settings change. */
-export function updateReminders(tasks: Task[], settings: Settings, goals: Goal[] = []) {
+export function updateReminders(tasks: Task[], settings: Settings, goals: Goal[] = [], checkIn: CheckInInfo = null) {
   if (isAndroid) {
-    queueAndroid({ tasks, settings, goals });
+    queueAndroid({ tasks, settings, goals, checkIn });
     return;
   }
-  latest = { tasks, settings, goals };
+  latest = { tasks, settings, goals, checkIn };
   timer ??= setInterval(tick, 20_000);
 }
 

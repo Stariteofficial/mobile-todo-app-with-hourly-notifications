@@ -97,6 +97,12 @@ A team has an overall team leader (👑), offices with their own team leaders (�
   5. GitHub → your picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
      Generate new token**: repository access **Only select repositories → lumitrack-downloads**; permissions
      **Contents: Read and write**. Save it as the secret `DOWNLOADS_TOKEN` in this repository.
+- **Check-in:** members tap **Post today's list** on Today (deadline 12 PM by default, reminder an hour before);
+  they check out automatically when every task, personal and assigned, is done.
+- **Team tab → Today:** each office's check-in status, progress and streak, with a WhatsApp button for anyone
+  with 3 or more missed check-ins in a row. Tap someone to see their lists.
+- **Team tab → Assigned:** assign a daily task or weekly goal to an office, everyone (overall leader only) or
+  chosen people; see who has done it, or take it back.
 - Who can do what is enforced by [`firestore.rules`](firestore.rules), not only by the app. To test the rules (needs Java):
 
   ```bash

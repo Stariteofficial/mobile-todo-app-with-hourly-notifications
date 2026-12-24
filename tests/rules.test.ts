@@ -206,3 +206,75 @@ describe("creating a team", () => {
     await assertFails(setDoc(doc(db(STRANGER), "teams", T, "members", STRANGER), member("S", null, "owner")));
   });
 });
+
+describe("assigned tasks and goals", () => {
+  const task = (by: string, extra: object = {}) => ({
+    title: "Submit report", starred: false, order: 0, date: "2026-03-09", repeatDays: null, done: false, doneDate: null,
+    doneDates: [], createdAt: 1, assignedBy: "a1", by, fromLabel: "Office 1 Team Leader", teamId: T, ...extra,
+  });
+  const put = (as: string, uid: string, data: object, coll = "tasks") => setDoc(doc(db(as), "users", uid, coll, "a1"), data);
+
+  it("leaders assign to members they lead, not to others", async () => {
+    await assertSucceeds(put(L1, ADA, task(L1)));
+    await assertFails(put(L1, TUNDE, task(L1)));
+    await assertSucceeds(put(OWNER, TUNDE, task(OWNER)));
+    await assertFails(put(L2, ADA, task(L2)));
+    await assertFails(put(ADA, TUNDE, task(ADA)));
+    await assertFails(put(L1, ADA, task(OWNER))); // pretending someone else sent it
+    await assertSucceeds(put(L1, ADA, { title: "Visits", target: 3, weekStart: "2026-03-09", repeat: false, count: 0, doneWeek: null, counts: {}, order: 0, createdAt: 1, assignedBy: "a1", by: L1, fromLabel: "Office 1 Team Leader", teamId: T }, "goals"));
+  });
+  it("members can only tick assigned tasks", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "users", ADA, "tasks", "a1"), task(L1)));
+    const ref = doc(db(ADA), "users", ADA, "tasks", "a1");
+    await assertSucceeds(updateDoc(ref, { done: true, doneDate: "2026-03-09" }));
+    await assertSucceeds(updateDoc(ref, { order: 3, starred: true }));
+    await assertFails(updateDoc(ref, { title: "Something easier" }));
+    await assertFails(deleteDoc(ref));
+  });
+  it("members can't make their own tasks look assigned", async () => {
+    await assertFails(put(ADA, ADA, task(L1)));
+    await assertSucceeds(setDoc(doc(db(ADA), "users", ADA, "tasks", "mine"), { title: "Mine", done: false }));
+    await assertFails(updateDoc(doc(db(ADA), "users", ADA, "tasks", "mine"), { assignedBy: "x" }));
+  });
+  it("the sender or the owner can take an assigned task back", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "users", ADA, "tasks", "a1"), task(L1)));
+    await assertFails(deleteDoc(doc(db(L2), "users", ADA, "tasks", "a1")));
+    await assertSucceeds(deleteDoc(doc(db(OWNER), "users", ADA, "tasks", "a1")));
+  });
+  it("leaders can't change a member's other data", async () => {
+    await assertFails(setDoc(doc(db(L1), "users", ADA, "days", "2026-03-09"), { total: 1, done: 1 }));
+    await assertFails(setDoc(doc(db(L1), "users", ADA, "meta", "settings"), { remindersOn: false }));
+    await assertSucceeds(getDoc(doc(db(L1), "users", ADA, "days", "2026-03-09")));
+  });
+});
+
+describe("dashboard status and assignments", () => {
+  const status = (officeId: string | null) => ({ day: "2026-03-09", officeId, total: 3, done: 1, checkInAt: 1, checkOutAt: null, lastCheckInDay: "2026-03-09", streak: 2, goalsTotal: 0, goalsDone: 0, updatedAt: 1 });
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "teams", T, "status", ADA), status(O1));
+      await setDoc(doc(ctx.firestore(), "teams", T, "status", TUNDE), status(O2));
+    });
+  });
+  it("members write only their own status, with their real office", async () => {
+    await assertSucceeds(setDoc(doc(db(ADA), "teams", T, "status", ADA), status(O1)));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "status", ADA), status(O2)));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "status", TUNDE), status(O2)));
+  });
+  it("office leaders read their office's statuses; the owner reads all", async () => {
+    const { query, where } = await import("firebase/firestore");
+    await assertSucceeds(getDocs(query(collection(db(L1), "teams", T, "status"), where("officeId", "==", O1))));
+    await assertFails(getDocs(query(collection(db(L1), "teams", T, "status"), where("officeId", "==", O2))));
+    await assertFails(getDocs(collection(db(L1), "teams", T, "status")));
+    await assertSucceeds(getDocs(collection(db(OWNER), "teams", T, "status")));
+    await assertFails(getDoc(doc(db(TUNDE), "teams", T, "status", ADA)));
+  });
+  it("only leaders create and read assignments", async () => {
+    await assertSucceeds(setDoc(doc(db(L1), "teams", T, "assignments", "a1"), { by: L1, title: "x" }));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "assignments", "a2"), { by: ADA, title: "x" }));
+    await assertFails(getDoc(doc(db(ADA), "teams", T, "assignments", "a1")));
+    await assertSucceeds(getDoc(doc(db(L2), "teams", T, "assignments", "a1")));
+    await assertFails(deleteDoc(doc(db(L2), "teams", T, "assignments", "a1")));
+    await assertSucceeds(deleteDoc(doc(db(OWNER), "teams", T, "assignments", "a1")));
+  });
+});

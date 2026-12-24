@@ -39,6 +39,7 @@ service cloud.firestore {
     }
     function isOwner(t) { return isMember(t, me()) && get(memberPath(t, me())).data.role == 'owner'
       && get(memberPath(t, me())).data.status == 'active'; }
+    function isLeaderIn(t) { return activeMember(t, me()) && get(memberPath(t, me())).data.role in ['owner', 'leader']; }
     function isOwnerAfter(t) { return getAfter(/databases/$(database)/documents/teams/$(t)).data.ownerUid == me(); }
 
     // The signed-in person leads the office this user is an active member of.
@@ -59,10 +60,37 @@ service cloud.firestore {
     }
 
     // ---------- Personal data ----------
-    // Your own data is yours. Your team leaders can read it (never change it).
-    match /users/{uid}/{document=**} {
-      allow read, write: if signedIn() && me() == uid;
-      allow read: if signedIn() && leadsUser(uid);
+    // Your own data is yours. Your team leaders can read it, and add tasks and weekly goals to it.
+    match /users/{uid}/{coll}/{id} {
+      allow read: if signedIn() && (me() == uid || leadsUser(uid));
+      allow write: if signedIn() && me() == uid && !(coll in ['tasks', 'goals']);
+    }
+
+    // Tasks and weekly goals. Ones a leader assigned (they have assignedBy) can only be ticked by the member,
+    // and are added or removed by leaders of that member's office (or the owner).
+    function assigned(d) { return 'assignedBy' in d; }
+    function tickOnly(fields) { return changes().hasOnly(fields); }
+    function leaderAssigns(uid) {
+      let d = request.resource.data;
+      return assigned(d) && d.by == me() && d.teamId is string && validName(d.fromLabel) && leadsMember(d.teamId, uid);
+    }
+    function leaderUnassigns(uid) {
+      return assigned(resource.data) && leadsMember(resource.data.teamId, uid)
+        && (resource.data.by == me() || isOwner(resource.data.teamId));
+    }
+    match /users/{uid}/tasks/{id} {
+      allow create: if signedIn() && ((me() == uid && !assigned(request.resource.data)) || leaderAssigns(uid));
+      allow update: if signedIn() && me() == uid && (assigned(resource.data)
+        ? tickOnly(['done', 'doneDate', 'doneDates', 'order', 'starred'])
+        : !assigned(request.resource.data));
+      allow delete: if signedIn() && ((me() == uid && (!assigned(resource.data) || !activeMember(resource.data.teamId, uid))) || leaderUnassigns(uid));
+    }
+    match /users/{uid}/goals/{id} {
+      allow create: if signedIn() && ((me() == uid && !assigned(request.resource.data)) || leaderAssigns(uid));
+      allow update: if signedIn() && me() == uid && (assigned(resource.data)
+        ? tickOnly(['count', 'doneWeek', 'counts', 'order'])
+        : !assigned(request.resource.data));
+      allow delete: if signedIn() && ((me() == uid && (!assigned(resource.data) || !activeMember(resource.data.teamId, uid))) || leaderUnassigns(uid));
     }
 
     // ---------- Teams ----------
@@ -80,6 +108,21 @@ service cloud.firestore {
         // The owner edits anything; an office's own leader can only replace its member code (reset the link).
         allow update: if signedIn() && (isOwnerAfter(t)
           || (leadsOffice(t, o) && changes().hasOnly(['memberCode'])));
+      }
+
+      // Each member's check-in status today (for the dashboard), written by the member.
+      match /status/{uid} {
+        allow read: if signedIn() && (me() == uid || leadsOffice(t, resource.data.officeId));
+        allow write: if signedIn() && me() == uid && activeMember(t, uid)
+          && request.resource.data.officeId == get(memberPath(t, uid)).data.officeId;
+        allow delete: if signedIn() && isMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId);
+      }
+
+      // Tasks and goals a leader assigned, so leaders can follow them up.
+      match /assignments/{a} {
+        allow read: if signedIn() && isLeaderIn(t);
+        allow create: if signedIn() && isLeaderIn(t) && request.resource.data.by == me();
+        allow delete: if signedIn() && (resource.data.by == me() || isOwner(t));
       }
 
       match /members/{uid} {

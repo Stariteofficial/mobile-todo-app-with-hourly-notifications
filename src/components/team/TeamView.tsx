@@ -2,11 +2,15 @@ import { useState } from "react";
 import {
   FREE_DAYS, Member, Office, TeamState, addOffice, approve, badgeFor, birthdayLabel, copyText, createLeaderInvite,
   leaderInviteText, memberInviteText, officesLedBy, openExternal, removeMember, resetMemberCode, setRole, updateOffice,
-  updateTeam, useContact, whatsappLink, LEADER_INVITE_DAYS,
+  updateTeam, useAssignments, useContact, useStatuses, whatsappLink, LEADER_INVITE_DAYS,
 } from "../../team";
+import { minutesOf, deadlineLabel } from "../../logic";
+import { Dashboard } from "./Dashboard";
+import { MemberDay } from "./MemberDay";
+import { AssignForm, AssignedList } from "./Assign";
 
 /** The Team tab: shown to the overall team leader and the office team leaders. */
-export function TeamView({ uid, t }: { uid: string; t: TeamState }) {
+export function TeamView({ uid, t, today }: { uid: string; t: TeamState; today: string }) {
   const me = t.me!;
   const team = t.team;
   const owner = me.role === "owner";
@@ -15,16 +19,62 @@ export function TeamView({ uid, t }: { uid: string; t: TeamState }) {
   const office = mine.find((o) => o.id === officeId) ?? mine[0];
   const [open, setOpen] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [section, setSection] = useState<"today" | "assigned" | "members">("today");
+  const [person, setPerson] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
+  const statuses = useStatuses(t.teamId, me);
+  const assignments = useAssignments(t.teamId, true);
 
   if (!team) return <div className="empty"><div className="spinner" /></div>;
 
   const pending = t.members.filter((m) => m.status === "pending" && mine.some((o) => o.id === m.officeId));
+  const personM = person ? t.members.find((m) => m.uid === person) : null;
+  if (personM) return <MemberDay t={t} m={personM} status={statuses[personM.uid]} today={today} onBack={() => setPerson(null)} />;
+  if (assigning) return <AssignForm t={t} today={today} onDone={() => { setAssigning(false); setSection("assigned"); }} />;
+
+  const officeSwitch = mine.length > 1 && (
+    <div className="seg">
+      {mine.map((o) => <button key={o.id} className={o.id === office?.id ? "on" : ""} onClick={() => { setOfficeId(o.id); setOpen(null); }}>{o.name}</button>)}
+    </div>
+  );
+  const sectionTabs = (
+    <div className="seg sections">
+      <button className={section === "today" ? "on" : ""} onClick={() => setSection("today")}>Today</button>
+      <button className={section === "assigned" ? "on" : ""} onClick={() => setSection("assigned")}>Assigned</button>
+      <button className={section === "members" ? "on" : ""} onClick={() => setSection("members")}>
+        Members{pending.length > 0 && <span className="dot inline-dot">{pending.length}</span>}
+      </button>
+    </div>
+  );
+
+  if (section === "today") {
+    const people = office ? t.members.filter((m) => m.status === "active" && m.officeId === office.id && m.uid !== uid) : [];
+    return (
+      <div className="settings team">
+        {sectionTabs}
+        {officeSwitch}
+        {office ? <Dashboard t={t} office={office} members={people} statuses={statuses} today={today} onOpen={setPerson} />
+          : <p className="muted">No offices yet.</p>}
+      </div>
+    );
+  }
+  if (section === "assigned") {
+    return (
+      <div className="settings team">
+        {sectionTabs}
+        <AssignedList t={t} list={assignments} today={today} onNew={() => setAssigning(true)} />
+      </div>
+    );
+  }
+
   const officeName = (id: string | null) => t.offices.find((o) => o.id === id)?.name ?? "";
   const inOffice = (o: Office) => t.members.filter((m) => m.status === "active" && m.officeId === o.id)
     .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === "leader" ? -1 : 1));
 
   return (
     <div className="settings team">
+      {sectionTabs}
+    <>
       {pending.length > 0 && (
         <>
           <h2>Waiting for approval ({pending.length})</h2>
@@ -46,11 +96,7 @@ export function TeamView({ uid, t }: { uid: string; t: TeamState }) {
         </>
       )}
 
-      {mine.length > 1 && (
-        <div className="seg">
-          {mine.map((o) => <button key={o.id} className={o.id === office?.id ? "on" : ""} onClick={() => { setOfficeId(o.id); setOpen(null); }}>{o.name}</button>)}
-        </div>
-      )}
+      {officeSwitch}
 
       {office && (
         <>
@@ -83,6 +129,7 @@ export function TeamView({ uid, t }: { uid: string; t: TeamState }) {
           <p className="muted small">Only you can change these. Firebase enforces it, so a changed app can't either.</p>
         </>
       )}
+    </>
     </div>
   );
 }
@@ -140,7 +187,7 @@ function MemberRow({ m, t, me, owner, open, onToggle }: { m: Member; t: TeamStat
               </button>
             )}
           </div>
-          {!phone && m.uid !== me && <div className="muted small">No WhatsApp number added.</div>}
+          {phone === "" && m.uid !== me && <div className="muted small">No WhatsApp number added.</div>}
         </div>
       )}
     </div>
@@ -213,6 +260,7 @@ function TeamSettingsForm({ t, uid, onDone }: { t: TeamState; uid: string; onDon
   const [name, setName] = useState(team.name);
   const [ownerName, setOwnerName] = useState(team.ownerName);
   const [ownerTitle, setOwnerTitle] = useState(team.ownerTitle);
+  const [deadline, setDeadline] = useState(team.checkInDeadline ?? "12:00");
   const [offices, setOffices] = useState(t.offices.map((o) => ({ id: o.id, name: o.name, leaderTitle: o.leaderTitle })));
   const [newOffice, setNewOffice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -222,7 +270,7 @@ function TeamSettingsForm({ t, uid, onDone }: { t: TeamState; uid: string; onDon
     if (![name, ownerName, ownerTitle, ...offices.flatMap((o) => [o.name, o.leaderTitle])].every((s) => s.trim())) return setErr("Fill in every field.");
     setBusy(true);
     try {
-      await updateTeam(team.id, { name: name.trim(), ownerName: ownerName.trim(), ownerTitle: ownerTitle.trim() });
+      await updateTeam(team.id, { name: name.trim(), ownerName: ownerName.trim(), ownerTitle: ownerTitle.trim(), checkInDeadline: deadline });
       for (const o of offices) {
         const was = t.offices.find((x) => x.id === o.id)!;
         if (was.name !== o.name.trim() || was.leaderTitle !== o.leaderTitle.trim()) await updateOffice(team.id, o.id, { name: o.name.trim(), leaderTitle: o.leaderTitle.trim() });
@@ -241,6 +289,13 @@ function TeamSettingsForm({ t, uid, onDone }: { t: TeamState; uid: string; onDon
         <label><span>Team name</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label><span>Your name</span><input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} /></label>
         <label><span>Your title (on your 👑 badge)</span><input value={ownerTitle} onChange={(e) => setOwnerTitle(e.target.value)} /></label>
+        <label>
+          <span>Daily check-in deadline</span>
+          <select value={deadline} onChange={(e) => setDeadline(e.target.value)}>
+            {["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00"].map((d) => <option key={d} value={d}>{deadlineLabel(d)}</option>)}
+          </select>
+          <div className="muted small">Members get a reminder an hour before ({deadlineLabel(`${String(Math.floor(minutesOf(deadline) / 60) - 1).padStart(2, "0")}:00`)}).</div>
+        </label>
         {offices.map((o, i) => (
           <div key={o.id} className="office-edit">
             <label><span>Office name</span><input value={o.name} onChange={(e) => setOffices(offices.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></label>

@@ -165,10 +165,14 @@ function GoalRow({ uid, goal, week, onStep }: { uid: string; goal: Goal; week: s
             {done ? "✓" : ""}
           </button>
         ) : null}
-        <div className="task-main" onClick={() => setEditing(true)}>
+        <div className="task-main" onClick={() => {
+          if (goal.assignedBy) alert(`${goal.fromLabel} gave you this goal, so only they can change or remove it. You can tick it off.`);
+          else setEditing(true);
+        }}>
           <div className="task-title">{goal.title}</div>
-          {(goal.repeat || carried > 0) && (
+          {(goal.repeat || carried > 0 || goal.assignedBy) && (
             <div className="badges">
+              {goal.assignedBy && <span className="badge from">From {goal.fromLabel}</span>}
               {goal.repeat && <span className="badge">↻ Every week</span>}
               {carried > 0 && <span className="badge warn">carried over {carried === 1 ? "from last week" : `${carried} weeks`}</span>}
             </div>

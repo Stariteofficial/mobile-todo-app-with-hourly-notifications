@@ -39,7 +39,7 @@ export function TeamSettings({ uid, t }: { uid: string; t: TeamState }) {
         <h2>Team</h2>
         <div className="card-group"><div className="row">
           <span>You're no longer a member of {t.team?.name ?? "this team"}. Your own tasks and history are unchanged.</span>
-          <button onClick={() => clearTeam(uid)}>OK</button>
+          <button onClick={() => clearTeam(uid, t.teamId)}>OK</button>
         </div></div>
       </>
     );

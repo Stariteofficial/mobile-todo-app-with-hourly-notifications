@@ -6,8 +6,8 @@ import {
   SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { DayView, Settings, Task, carriedDays, isDoneOn, isOnDay, isRepeating, repeatLabel } from "../logic";
-import { addTask, deleteTask, saveOrder, saveSettings, setDone, updateTask } from "../store";
+import { DayStat, DayView, Settings, Task, carriedDays, clockLabel, deadlineLabel, isDoneOn, isLate, isOnDay, isRepeating, repeatLabel } from "../logic";
+import { addTask, deleteTask, postList, saveOrder, saveSettings, setDone, updateTask } from "../store";
 import { RepeatPicker } from "./RepeatPicker";
 import { playAllDone, playTick } from "../sound";
 import { quoteOn } from "../quotes";
@@ -20,9 +20,11 @@ interface Props {
   today: string;
   settings: Settings;
   loaded: boolean;
+  /** Team members: today's check-in, and the deadline ("12:00"). */
+  checkIn?: { stat: DayStat | undefined; deadline: string; freeDay: boolean } | null;
 }
 
-export function TodayView({ uid, tasks, view, today, settings, loaded }: Props) {
+export function TodayView({ uid, tasks, view, today, settings, loaded, checkIn }: Props) {
   const [showDone, setShowDone] = useState(true);
   const [showOther, setShowOther] = useState(false);
   const otherRepeats = tasks.filter((t) => isRepeating(t) && !isOnDay(t, today));
@@ -31,6 +33,8 @@ export function TodayView({ uid, tasks, view, today, settings, loaded }: Props) 
 
   return (
     <div className="today">
+      {checkIn && loaded && <CheckInCard uid={uid} today={today} total={view.total} {...checkIn} />}
+
       <AddTask uid={uid} today={today} nextOrder={Math.max(0, ...tasks.map((t) => t.order)) + 1} />
 
       {view.total > 0 && (
@@ -89,6 +93,37 @@ export function TodayView({ uid, tasks, view, today, settings, loaded }: Props) 
           )}
         </section>
       )}
+    </div>
+  );
+}
+
+function CheckInCard({ uid, today, total, stat, deadline, freeDay }: { uid: string; today: string; total: number; stat: DayStat | undefined; deadline: string; freeDay: boolean }) {
+  const inAt = stat?.checkInAt ?? null;
+  const outAt = stat?.checkOutAt ?? null;
+  if (outAt) {
+    return <div className="checkin done">🏁 <b>Checked out at {clockLabel(outAt)}.</b> Everything's done. Well done!</div>;
+  }
+  if (inAt) {
+    const late = isLate(inAt, deadline);
+    return (
+      <div className={`checkin ${late ? "late" : "in"}`}>
+        {late ? "🟠" : "✅"} <b>{late ? "Late check-in" : "Checked in"} at {clockLabel(inAt)}.</b> You'll check out automatically when everything's done.
+      </div>
+    );
+  }
+  const now = new Date();
+  const pastDeadline = isLate(now.getTime(), deadline);
+  return (
+    <div className="checkin post">
+      <div>
+        <b>{freeDay ? "It's your free day" : pastDeadline ? `The check-in deadline was ${deadlineLabel(deadline)}` : `Check in by ${deadlineLabel(deadline)}`}</b>
+        <div className="muted small">
+          {freeDay ? "No check-in is expected today, but you can still post your list."
+            : total ? "Add today's tasks, then post your list so your team leader can see it."
+            : "Add today's tasks first, then post your list."}
+        </div>
+      </div>
+      <button className="primary" disabled={!total} onClick={() => postList(uid, today)}>Post today's list</button>
     </div>
   );
 }
@@ -205,10 +240,14 @@ function TaskRow({ uid, task, today, sortable, offDay, remaining = 0 }: { uid: s
       }} aria-label={done ? "Mark not done" : "Mark done"}>
         {done ? "✓" : ""}
       </button>}
-      <div className="task-main" onClick={() => setEditing(true)}>
+      <div className="task-main" onClick={() => {
+        if (task.assignedBy) alert(`${task.fromLabel} gave you this task, so only they can change or remove it. You can tick it off.`);
+        else setEditing(true);
+      }}>
         <div className="task-title">{task.title}</div>
-        {(isRepeating(task) || carried > 0) && (
+        {(isRepeating(task) || carried > 0 || task.assignedBy) && (
           <div className="badges">
+            {task.assignedBy && <span className="badge from">From {task.fromLabel}</span>}
             {isRepeating(task) && <span className="badge">↻ {repeatLabel(task.repeatDays)}</span>}
             {carried > 0 && <span className="badge warn">carried over {carried === 1 ? "from yesterday" : `${carried} days`}</span>}
           </div>

@@ -2,9 +2,10 @@
 // Firestore layout and who may do what: see firestore.rules.
 import { useEffect, useState } from "react";
 import {
-  CollectionReference, DocumentReference, DocumentSnapshot, QuerySnapshot, collection, deleteDoc, doc, getDoc, onSnapshot, setDoc,
-  updateDoc, writeBatch,
+  CollectionReference, DocumentReference, DocumentSnapshot, Query, QuerySnapshot, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query,
+  setDoc, updateDoc, where, writeBatch,
 } from "firebase/firestore";
+import { MemberStatus } from "./logic";
 import { db } from "./firebase";
 import { firebaseConfig } from "./firebase-config";
 
@@ -179,11 +180,11 @@ export function useTeam(uid: string): TeamState {
   return state;
 }
 
-/** Listens to one member's WhatsApp number (leaders only). */
-export function useContact(teamId: string, uid: string | null): string {
-  const [n, setN] = useState("");
+/** Listens to one member's WhatsApp number (leaders only); null while loading. */
+export function useContact(teamId: string, uid: string | null): string | null {
+  const [n, setN] = useState<string | null>(null);
   useEffect(() => {
-    setN("");
+    setN(null);
     if (!uid) return;
     return listen(contactRef(teamId, uid), (s) => setN((s.data()?.whatsapp as string) ?? ""), () => setN(""));
   }, [teamId, uid]);
@@ -316,13 +317,24 @@ export async function joinTeam(uid: string, invite: Invite, p: Profile) {
 /** Leave the team (or cancel a request). Your own tasks and history stay yours. */
 export async function leaveTeam(uid: string, teamId: string) {
   await deleteDoc(contactRef(teamId, uid)).catch(() => {});
+  await deleteDoc(doc(db, "teams", teamId, "status", uid)).catch(() => {});
   await deleteDoc(memberRef(teamId, uid)).catch(() => {});
+  await removeAssignedItems(uid, teamId);
   await deleteDoc(pointerRef(uid));
 }
 
+/** Once you're out of a team, the tasks and goals its leaders gave you are removed from your lists. */
+async function removeAssignedItems(uid: string, teamId: string) {
+  for (const c of ["tasks", "goals"]) {
+    const s = await getDocs(query(collection(db, "users", uid, c), where("teamId", "==", teamId))).catch(() => null);
+    await Promise.all((s?.docs ?? []).map((d) => deleteDoc(d.ref).catch(() => {})));
+  }
+}
+
 /** After being removed or declined: forget the team. */
-export function clearTeam(uid: string) {
-  return deleteDoc(pointerRef(uid));
+export async function clearTeam(uid: string, teamId: string | null) {
+  if (teamId) await removeAssignedItems(uid, teamId);
+  await deleteDoc(pointerRef(uid));
 }
 
 export function updateProfile(teamId: string, uid: string, p: Pick<Profile, "name" | "freeDay" | "birthday">) {
@@ -342,6 +354,7 @@ export function approve(teamId: string, uid: string) {
 /** Decline a request or remove a member. */
 export async function removeMember(teamId: string, uid: string) {
   await deleteDoc(contactRef(teamId, uid)).catch(() => {});
+  await deleteDoc(statusRef(teamId, uid)).catch(() => {});
   await deleteDoc(memberRef(teamId, uid));
 }
 
@@ -402,4 +415,124 @@ export function birthdayLabel(b: string | null) {
   if (!b) return "";
   const [m, d] = b.split("-").map(Number);
   return `${d} ${MONTHS[m - 1]}`;
+}
+
+// ---------- Dashboard status ----------
+
+const statusRef = (t: string, uid: string) => doc(db, "teams", t, "status", uid);
+
+/** Saves your check-in status for the dashboard. */
+export function saveStatus(teamId: string, uid: string, s: MemberStatus) {
+  return setDoc(statusRef(teamId, uid), s);
+}
+
+/** Everyone's status in the offices you lead (the owner sees all). */
+export function useStatuses(teamId: string | null, me: Member | null): Record<string, MemberStatus> {
+  const [out, setOut] = useState<Record<string, MemberStatus>>({});
+  const owner = me?.role === "owner";
+  const office = me?.officeId ?? null;
+  const leads = isLeader(me);
+  useEffect(() => {
+    setOut({});
+    if (!teamId || !leads) return;
+    const col = collection(db, "teams", teamId, "status");
+    const q = owner ? col : query(col, where("officeId", "==", office));
+    return listenQuery(q, (s) => {
+      const m: Record<string, MemberStatus> = {};
+      s.docs.forEach((d) => (m[d.id] = d.data() as MemberStatus));
+      setOut(m);
+    });
+  }, [teamId, owner, office, leads]);
+  return out;
+}
+
+function listenQuery(q: Query, next: (s: QuerySnapshot) => void): () => void {
+  let stop = () => {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+  let delay = 1000;
+  const start = () => {
+    stop = onSnapshot(q, (s) => { delay = 1000; next(s); }, () => {
+      if (!closed) timer = setTimeout(start, delay);
+      delay = Math.min(delay * 2, 30_000);
+    });
+  };
+  start();
+  return () => { closed = true; clearTimeout(timer); stop(); };
+}
+
+// ---------- Assigning tasks and weekly goals ----------
+
+export interface Assignment {
+  id: string;
+  kind: "task" | "goal";
+  title: string;
+  by: string;
+  fromLabel: string;
+  recipients: string[];
+  /** Tasks: the day (or first day), and repeat weekdays. Goals: the week and how many times. */
+  date: string | null;
+  repeatDays: number[] | null;
+  weekStart: string | null;
+  target: number | null;
+  repeat: boolean;
+  createdAt: number;
+}
+
+/** How you appear on tasks you assign: your badge title. */
+export function fromLabelFor(me: Member, team: Team, offices: Office[]): string {
+  if (me.role === "owner") return team.ownerName;
+  return offices.find((o) => o.id === me.officeId)?.leaderTitle ?? me.name;
+}
+
+export async function assign(teamId: string, me: Member, label: string, a: Omit<Assignment, "id" | "by" | "fromLabel" | "createdAt">): Promise<string> {
+  const ref = doc(collection(db, "teams", teamId, "assignments"));
+  const now = Date.now();
+  const tag = { assignedBy: ref.id, by: me.uid, fromLabel: label, teamId };
+  await setDoc(ref, { ...a, by: me.uid, fromLabel: label, createdAt: now });
+  // One write per member: each is checked by the rules on its own (a big batch would exceed their limits).
+  await Promise.all(a.recipients.map((uid) => {
+    const target = doc(db, "users", uid, a.kind === "task" ? "tasks" : "goals", ref.id);
+    return a.kind === "task"
+      ? setDoc(target, {
+          title: a.title, starred: false, order: -1, date: a.date, repeatDays: a.repeatDays, done: false, doneDate: null, doneDates: [],
+          createdAt: now, ...tag,
+        })
+      : setDoc(target, {
+          title: a.title, target: a.target ?? 1, weekStart: a.weekStart, repeat: a.repeat, count: 0, doneWeek: null, counts: {},
+          order: -1, createdAt: now, ...tag,
+        });
+  }));
+  return ref.id;
+}
+
+/** Takes an assignment back: removes it from everyone's lists. */
+export async function unassign(teamId: string, a: Assignment) {
+  await Promise.all(a.recipients.map((uid) =>
+    deleteDoc(doc(db, "users", uid, a.kind === "task" ? "tasks" : "goals", a.id)).catch(() => {})));
+  await deleteDoc(doc(db, "teams", teamId, "assignments", a.id));
+}
+
+export function useAssignments(teamId: string | null, leads: boolean): Assignment[] {
+  const [list, setList] = useState<Assignment[]>([]);
+  useEffect(() => {
+    if (!teamId || !leads) return;
+    return listenQuery(query(collection(db, "teams", teamId, "assignments")), (s) =>
+      setList(s.docs.map((d) => ({ ...(d.data() as Omit<Assignment, "id">), id: d.id })).sort((a, b) => b.createdAt - a.createdAt)));
+  }, [teamId, leads]);
+  return list;
+}
+
+/** Each recipient's copy of an assignment (to see who has done it). */
+export async function assignmentCopies(a: Assignment): Promise<Record<string, Record<string, unknown> | null>> {
+  const out: Record<string, Record<string, unknown> | null> = {};
+  await Promise.all(a.recipients.map(async (uid) => {
+    try {
+      const s = await getDoc(doc(db, "users", uid, a.kind === "task" ? "tasks" : "goals", a.id));
+      out[uid] = s.exists() ? s.data() : null;
+    } catch {
+      out[uid] = null; // no longer in your office
+    }
+  }));
+  return out;
 }
