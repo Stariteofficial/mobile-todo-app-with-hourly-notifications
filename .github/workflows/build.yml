@@ -94,6 +94,11 @@ jobs:
       - name: Publish release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
+          # On a re-run (for example after the Mac build waited too long), add the files to the existing release.
+          if gh release view "v${VERSION_NAME}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "v${VERSION_NAME}" $(ls *.apk *.exe *.dmg 2>/dev/null) --repo "${{ github.repository }}" --clobber
+            exit 0
+          fi
           gh release create "v${VERSION_NAME}" $(ls *.apk *.exe *.dmg 2>/dev/null) \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "LumiTrack ${VERSION_NAME}" \
@@ -112,6 +117,10 @@ jobs:
           if ! gh api "repos/$REPO/commits?per_page=1" >/dev/null 2>&1; then
             printf '# LumiTrack downloads\n\nGet LumiTrack from the download page: https://daily-todo-5ec5d.web.app\n' | base64 -w0 > readme.b64
             gh api -X PUT "repos/$REPO/contents/README.md" -f message="Add README" -f content="$(cat readme.b64)"
+          fi
+          if gh release view "v${VERSION_NAME}" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "v${VERSION_NAME}" pub/* --repo "$REPO" --clobber
+            exit 0
           fi
           gh release create "v${VERSION_NAME}" pub/* --repo "$REPO" --title "LumiTrack ${VERSION_NAME}" --latest \
             --notes "Download page: https://daily-todo-5ec5d.web.app"
