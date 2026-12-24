@@ -115,6 +115,12 @@ export function deleteTask(uid: string, id: string) {
   return deleteDoc(taskDoc(uid, id));
 }
 
+/** Puts a deleted task back exactly as it was (Undo). */
+export function restoreTask(uid: string, task: Task) {
+  const { id, ...data } = task;
+  return setDoc(taskDoc(uid, id), data);
+}
+
 /** Save a new order for a list of tasks (after drag and drop). */
 export function saveOrder(uid: string, ids: string[]) {
   const b = writeBatch(db);

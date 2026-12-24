@@ -406,3 +406,24 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
 .handover-link { margin-top: 14px; display: block; }
 .handover { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line, rgba(0,0,0,0.08)); }
 .handover h3 { margin: 0; font-size: 16px; }
+
+/* Swipe left to delete */
+.task-swipe { position: relative; list-style: none; }
+.task-swipe > .task { border-bottom: 1px solid var(--line); }
+.task-swipe:last-child > .task { border-bottom: 0; }
+.task-swipe.dragging { z-index: 2; }
+.list > .task-swipe > .task:not(:has(.handle)) .check { margin-left: 8px; }
+.task-swipe.swiping { overflow: hidden; background: #d93636; }
+.task-swipe > .task { touch-action: pan-y; position: relative; }
+.swipe-delete {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 88px; border: 0; border-radius: 0; background: #d93636;
+  color: #fff; font-weight: 600; font-size: 15px;
+}
+.undo-bar {
+  position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
+  display: flex; align-items: center; gap: 14px; background: #1f2a2c; color: #fff; border-radius: 12px; padding: 10px 12px 10px 16px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.25); max-width: calc(100% - 32px); font-size: 14px;
+}
+.undo-bar button { background: transparent; border: 0; color: #7fe0e6; font-weight: 700; padding: 6px 8px; }
+.undo-bar { width: max-content; }
+.undo-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
