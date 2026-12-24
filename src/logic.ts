@@ -30,6 +30,8 @@ export interface Settings {
   pausedUntil: number;
   /** Sunday 6 PM reminder when weekly goals are left. */
   weeklyNudge: boolean;
+  /** Team members: one "finish your list" reminder a day at this time ("HH:MM"), if not checked out yet. */
+  checkOutReminder: string | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -38,6 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quietEnd: 8,
   pausedUntil: 0,
   weeklyNudge: true,
+  checkOutReminder: "17:00",
 };
 
 export interface DayStat {
@@ -679,4 +682,61 @@ export function calendarLink(title: string, day: string, time?: string | null, d
   }
   const q = new URLSearchParams({ action: "TEMPLATE", text: title, dates, details });
   return `https://calendar.google.com/calendar/render?${q}`;
+}
+
+// ---------- Weekly report ----------
+
+export interface WeekNumbers {
+  workDays: number;
+  checkIns: number;
+  onTime: number;
+  late: number;
+  checkOuts: number;
+  missed: number;
+  tasksDone: number;
+  tasksTotal: number;
+  goalsDone: number;
+  goalsTotal: number;
+}
+
+/** One member's week (Monday to Sunday), up to today. Free days and days before joining don't count. */
+export function weekNumbers(p: { stats: Record<string, DayStat>; goals: Goal[]; week: string; today: string; freeDay: string; joinedDay: string; deadline: string }): WeekNumbers {
+  const n: WeekNumbers = { workDays: 0, checkIns: 0, onTime: 0, late: 0, checkOuts: 0, missed: 0, tasksDone: 0, tasksTotal: 0, goalsDone: 0, goalsTotal: 0 };
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(p.week, i);
+    if (d > p.today || d < p.joinedDay || isFreeDay(d, p.freeDay)) continue;
+    const s = p.stats[d];
+    if (d === p.today && !s?.checkInAt) continue; // today: only once they've checked in
+    n.workDays++;
+    if (s?.checkInAt) { n.checkIns++; if (isLate(s.checkInAt, p.deadline)) n.late++; else n.onTime++; }
+    if (s?.checkOutAt) n.checkOuts++;
+    else if (d !== p.today) n.missed++;
+    n.tasksDone += s?.done ?? 0;
+    n.tasksTotal += s?.total ?? 0;
+  }
+  if (p.joinedDay <= addDays(p.week, 6)) {
+    const g = weekSummary(p.goals, p.week);
+    n.goalsDone = g.done.length;
+    n.goalsTotal = g.total;
+  }
+  return n;
+}
+
+/** A spreadsheet file (CSV) that Excel and Google Sheets open; the BOM keeps names with accents readable. */
+export function toCsv(rows: (string | number)[][]): string {
+  const cell = (v: string | number) => {
+    const s = String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+
+export const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
+
+/** Today's "finish your list" reminder, if it's still to come: checked in, not checked out, not a free day. */
+export function checkOutReminderAt(time: string | null | undefined, now: Date, freeDay: string, checkedIn: boolean, checkedOut: boolean): Date | null {
+  if (!time || !checkedIn || checkedOut || isFreeDay(dayKey(now), freeDay)) return null;
+  const [h, m] = time.split(":").map(Number);
+  const at = new Date(now); at.setHours(h, m, 0, 0);
+  return at > now ? at : null;
 }

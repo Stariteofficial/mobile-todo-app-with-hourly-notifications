@@ -113,6 +113,9 @@ A team has an overall team leader (👑), offices with their own team leaders (�
 - **Birthdays:** a card on Today for the whole team, with "Wish on WhatsApp" and "🎉 Celebrate"; the birthday
   person gets an 8 AM notification and sees how many people celebrated. Leaders see birthdays coming up in News.
 - **Leaderboard:** opt-in from History; weekly, ranked by check-outs, then on-time check-ins, then weekly goals.
+- **Weekly report:** Team → Today → Weekly report: each member's check-ins, on-time check-ins, check-outs,
+  tasks and weekly goals for any week, downloadable as a spreadsheet.
+- **Handing over:** the overall leader can hand the role to another member from Team settings.
 - Who can do what is enforced by [`firestore.rules`](firestore.rules), not only by the app. To test the rules (needs Java):
 
   ```bash

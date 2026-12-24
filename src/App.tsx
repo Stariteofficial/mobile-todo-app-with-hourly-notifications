@@ -97,9 +97,9 @@ function Main({ user }: { user: User }) {
   // Keep hourly reminders (and the check-in reminder) in step with the list.
   useEffect(() => {
     const inTeam = team.me?.status === "active";
-    const info = inTeam ? { deadline, freeDay, checkedInToday, checkIns: inOffice, birthday: team.me?.birthday ?? null, name: team.me?.name } : null;
+    const info = inTeam ? { deadline, freeDay, checkedInToday, checkedOutToday: !!todayStat?.checkOutAt, checkIns: inOffice, birthday: team.me?.birthday ?? null, name: team.me?.name } : null;
     if (data.loaded) updateReminders(data.tasks, data.settings, data.goals, info);
-  }, [data.tasks, data.settings, data.goals, data.loaded, inOffice, deadline, freeDay, checkedInToday, team.me?.status, team.me?.birthday, team.me?.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data.tasks, data.settings, data.goals, data.loaded, inOffice, deadline, freeDay, checkedInToday, todayStat?.checkOutAt, team.me?.status, team.me?.birthday, team.me?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the Android home-screen widgets up to date.
   useEffect(() => {

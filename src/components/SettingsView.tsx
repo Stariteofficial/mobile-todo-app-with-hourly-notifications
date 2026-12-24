@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { User, signOut } from "firebase/auth";
 import { auth } from "../firebase";
-import { Settings, Task } from "../logic";
+import { Settings, Task, deadlineLabel } from "../logic";
 import { saveSettings } from "../store";
 import { exactAlarmState, isAndroid, isDesktop, permissionState, requestExactAlarms, requestPermission, testNotification } from "../reminders";
 import { Theme, getTheme, setTheme } from "../theme";
@@ -36,6 +36,15 @@ export function SettingsView({ uid, user, settings, tasks, team }: { uid: string
           <input type="checkbox" className="switch" checked={settings.remindersOn}
             onChange={(e) => saveSettings(uid, { remindersOn: e.target.checked })} />
         </label>
+        {team.me?.status === "active" && team.me.officeId && (
+          <label className="row">
+            <span>“Finish your list to check out” reminder</span>
+            <select value={settings.checkOutReminder ?? ""} onChange={(e) => saveSettings(uid, { checkOutReminder: e.target.value || null })}>
+              <option value="">Off</option>
+              {["14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"].map((t) => <option key={t} value={t}>{deadlineLabel(t)}</option>)}
+            </select>
+          </label>
+        )}
         <label className="row">
           <span>Sunday 6 PM reminder if weekly goals are left</span>
           <input type="checkbox" className="switch" checked={settings.weeklyNudge}

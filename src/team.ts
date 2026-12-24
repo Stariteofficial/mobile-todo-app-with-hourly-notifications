@@ -674,3 +674,14 @@ export function saveBoard(teamId: string, e: BoardEntry) {
 export function leaveBoard(teamId: string, uid: string) {
   return deleteDoc(boardRef(teamId, uid));
 }
+
+// ---------- Handing over the overall leader role ----------
+
+/** The owner makes another active member the overall team leader, and becomes a leader or member of an office. */
+export async function handOver(teamId: string, me: Member, to: Member, newOwnerName: string, myRole: "leader" | "member", myOfficeId: string) {
+  const b = writeBatch(db);
+  b.update(teamRef(teamId), { ownerUid: to.uid, ownerName: newOwnerName.trim() || to.name });
+  b.update(memberRef(teamId, to.uid), { role: "owner", officeId: null });
+  b.update(memberRef(teamId, me.uid), { role: myRole, officeId: myOfficeId });
+  await b.commit();
+}

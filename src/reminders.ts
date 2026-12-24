@@ -7,12 +7,12 @@ import { App as CapApp } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { auth } from "./firebase";
 import {
-  Goal, Settings, Task, activeOn, addDays, isBirthday, nextBirthday, parseDay, checkInReminders, dayKey, deadlineLabel, isQuietHour, reminderText, upcomingReminders, weeklyNudge,
+  Goal, Settings, Task, activeOn, addDays, checkOutReminderAt, isBirthday, nextBirthday, parseDay, checkInReminders, dayKey, deadlineLabel, isQuietHour, reminderText, upcomingReminders, weeklyNudge,
 } from "./logic";
 
 /** Team members: when to remind them to check in. */
 /** Team members: when to remind them to check in (checkIns false: no check-in reminders, e.g. the overall leader). */
-export type CheckInInfo = { deadline: string; freeDay: string; checkedInToday: boolean; checkIns?: boolean; birthday?: string | null; name?: string } | null;
+export type CheckInInfo = { deadline: string; freeDay: string; checkedInToday: boolean; checkedOutToday?: boolean; checkIns?: boolean; birthday?: string | null; name?: string } | null;
 
 /** 8 AM on the member's next birthday (today's, if it's still before 8). */
 function birthdayAt(birthday: string | null | undefined, now = new Date()): Date | null {
@@ -27,6 +27,9 @@ function birthdayAt(birthday: string | null | undefined, now = new Date()): Date
     return next;
   }
   return at;
+}
+function checkOutText() {
+  return { title: "Finish your list to check out", body: "A few tasks are left for today. Tick them off to check out. 🏁" };
 }
 function birthdayText(name?: string) {
   const first = name?.split(" ")[0];
@@ -122,7 +125,9 @@ async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[],
   const nudge = weeklyNudge(goals, settings, new Date());
   const checks = checkIn && checkIn.checkIns !== false && settings.remindersOn ? checkInReminders(new Date(), checkIn.deadline, checkIn.freeDay, checkIn.checkedInToday) : [];
   const bday = birthdayAt(checkIn?.birthday);
-  const key = JSON.stringify([slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]), nudge && [nudge.at.getTime(), nudge.left], checks.map((d) => d.getTime()), bday?.getTime()]);
+  const outAt = checkIn && checkIn.checkIns !== false
+    ? checkOutReminderAt(settings.checkOutReminder, new Date(), checkIn.freeDay, checkIn.checkedInToday, !!checkIn.checkedOutToday) : null;
+  const key = JSON.stringify([slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]), nudge && [nudge.at.getTime(), nudge.left], checks.map((d) => d.getTime()), bday?.getTime(), outAt?.getTime()]);
   if (key === lastScheduleKey) return;
   lastScheduleKey = key;
 
@@ -130,7 +135,7 @@ async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[],
   if (pending.notifications.length) {
     await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
   }
-  if ((await permissionState()) !== "granted" || (!slots.length && !nudge && !checks.length && !bday)) return;
+  if ((await permissionState()) !== "granted" || (!slots.length && !nudge && !checks.length && !bday && !outAt)) return;
   // Exact timing needs the "Alarms & reminders" permission; without it Android may deliver a few minutes late.
   const exact = (await exactAlarmState()) === "granted";
   await LocalNotifications.schedule({
@@ -152,6 +157,11 @@ async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[],
         id: 3000 + i, ...checkInText(checkIn!.deadline), schedule: { at, allowWhileIdle: true },
         isExactNotification: exact, channelId: CHANNEL, smallIcon: "ic_stat_todo",
       })),
+    });
+  }
+  if (outAt) {
+    await LocalNotifications.schedule({
+      notifications: [{ id: 3100, ...checkOutText(), schedule: { at: outAt, allowWhileIdle: true }, isExactNotification: exact, channelId: CHANNEL, smallIcon: "ic_stat_todo" }],
     });
   }
   if (bday) {
@@ -217,6 +227,14 @@ function tick() {
     if (due && due <= now && localStorage.getItem("lastCheckInReminder") !== String(due.getTime())) {
       localStorage.setItem("lastCheckInReminder", String(due.getTime()));
       showNow(checkInText(checkIn.deadline), "checkin");
+    }
+  }
+  // "Finish your list" once a day at the member's chosen time.
+  if (checkIn && checkIn.checkIns !== false && settings.checkOutReminder && checkIn.checkedInToday && !checkIn.checkedOutToday) {
+    const at = checkOutReminderAt(settings.checkOutReminder, new Date(now.getTime() - 5 * 60_000), checkIn.freeDay, true, false);
+    if (at && at <= now && localStorage.getItem("lastCheckOutReminder") !== dayKey(now)) {
+      localStorage.setItem("lastCheckOutReminder", dayKey(now));
+      showNow(checkOutText(), "checkout");
     }
   }
   // Birthday greeting, once, from 8 AM on the day.

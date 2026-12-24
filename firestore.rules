@@ -111,9 +111,14 @@ service cloud.firestore {
       allow read: if signedIn() && isMember(t, me());
       allow create: if signedIn() && request.resource.data.ownerUid == me()
         && validName(request.resource.data.name);
-      // Only the owner changes team settings, and the owner can't be changed here.
-      allow update: if signedIn() && resource.data.ownerUid == me()
-        && request.resource.data.ownerUid == me();
+      // Only the owner changes team settings. The owner can hand the team over to another active member,
+      // in the same batch that makes that member's record the owner's.
+      allow update: if signedIn() && resource.data.ownerUid == me() && (
+        request.resource.data.ownerUid == me()
+        || (changes().hasOnly(['ownerUid', 'ownerName']) && validName(request.resource.data.ownerName)
+          && activeMember(t, request.resource.data.ownerUid)
+          && getAfter(memberPath(t, request.resource.data.ownerUid)).data.role == 'owner')
+      );
 
       match /offices/{o} {
         allow read: if signedIn() && isMember(t, me());
@@ -208,6 +213,15 @@ service cloud.firestore {
           || (isOwner(t) && resource.data.role != 'owner'
             && changes().hasOnly(['role', 'officeId', 'status', 'joinedAt'])
             && request.resource.data.role in ['leader', 'member']
+            && exists(/databases/$(database)/documents/teams/$(t)/offices/$(request.resource.data.officeId)))
+          // Handing over: the owner makes an active member the owner, as the team record names them.
+          || (isOwner(t) && me() != uid && resource.data.status == 'active'
+            && changes().hasOnly(['role', 'officeId']) && request.resource.data.role == 'owner' && request.resource.data.officeId == null
+            && getAfter(/databases/$(database)/documents/teams/$(t)).data.ownerUid == uid)
+          // ...and becomes a leader or member of an office themselves.
+          || (me() == uid && resource.data.role == 'owner'
+            && getAfter(/databases/$(database)/documents/teams/$(t)).data.ownerUid != me()
+            && changes().hasOnly(['role', 'officeId']) && request.resource.data.role in ['leader', 'member']
             && exists(/databases/$(database)/documents/teams/$(t)/offices/$(request.resource.data.officeId)))
         );
 

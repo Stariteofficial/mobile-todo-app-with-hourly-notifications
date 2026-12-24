@@ -276,3 +276,34 @@ describe("calendar link", () => {
     expect(calendarLink("Team meeting", "2026-03-14", "14:30")).toContain("dates=20260314T143000%2F20260314T153000");
   });
 });
+
+import { weekNumbers, toCsv } from "./logic";
+
+describe("weekly report", () => {
+  it("counts a member's week", () => {
+    const at = (d: string, h: number) => new Date(`${d}T${String(h).padStart(2, "0")}:00:00`).getTime();
+    const stats = {
+      "2026-03-09": { date: "", total: 4, done: 4, checkInAt: at("2026-03-09", 9), checkOutAt: at("2026-03-09", 17) },
+      "2026-03-10": { date: "", total: 3, done: 2, checkInAt: at("2026-03-10", 13) },
+      "2026-03-12": { date: "", total: 2, done: 2, checkInAt: at("2026-03-12", 8), checkOutAt: at("2026-03-12", 16) },
+    };
+    const n = weekNumbers({ stats, goals: [], week: "2026-03-09", today: "2026-03-16", freeDay: "sun", joinedDay: "2026-01-01", deadline: "12:00" });
+    expect(n).toMatchObject({ workDays: 6, checkIns: 3, onTime: 2, late: 1, checkOuts: 2, missed: 4, tasksDone: 8, tasksTotal: 9 });
+  });
+  it("makes a spreadsheet file", () => {
+    expect(toCsv([["Name", "Note"], ["Ada, B", 'say "hi"']])).toBe('\uFEFFName,Note\r\n"Ada, B","say ""hi"""\r\n');
+  });
+});
+
+import { checkOutReminderAt } from "./logic";
+describe("finish-your-list reminder", () => {
+  const now = new Date("2026-03-10T10:00:00"); // a Tuesday
+  it("only when checked in, not checked out, later today, on a working day", () => {
+    expect(checkOutReminderAt("17:00", now, "sun", true, false)?.getHours()).toBe(17);
+    expect(checkOutReminderAt("17:00", now, "sun", false, false)).toBeNull();
+    expect(checkOutReminderAt("17:00", now, "sun", true, true)).toBeNull();
+    expect(checkOutReminderAt("09:00", now, "sun", true, false)).toBeNull();
+    expect(checkOutReminderAt(null, now, "sun", true, false)).toBeNull();
+    expect(checkOutReminderAt("17:00", new Date("2026-03-15T10:00:00"), "sun", true, false)).toBeNull();
+  });
+});

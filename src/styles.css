@@ -392,3 +392,17 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
 @media (prefers-color-scheme: dark) {
   .team-card.birthday { background: linear-gradient(135deg, #3a2e1a, #3a2030); }
 }
+
+/* Weekly report */
+.week-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 12px; }
+.week-nav button { width: 40px; height: 36px; padding: 0; font-size: 20px; }
+.report .seg { margin-bottom: 12px; }
+.report-row { display: grid; grid-template-columns: 1fr 44px 52px 44px 40px; gap: 6px; align-items: center; text-align: center; }
+.report-row > :first-child { text-align: left; }
+.report-row.head { color: var(--muted); font-weight: 600; }
+.rr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report .stat-cards { margin-bottom: 12px; }
+.report-link { width: 100%; margin-top: 12px; }
+.handover-link { margin-top: 14px; display: block; }
+.handover { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line, rgba(0,0,0,0.08)); }
+.handover h3 { margin: 0; font-size: 16px; }

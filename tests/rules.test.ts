@@ -357,3 +357,28 @@ describe("leaderboard", () => {
     await assertSucceeds(deleteDoc(doc(db(ADA), "teams", T, "board", ADA)));
   });
 });
+
+describe("handing over the overall leader role", () => {
+  const handOver = (f: Firestore, to: string, myRole: string, myOffice: string) => {
+    const b = writeBatch(f);
+    b.update(doc(f, "teams", T), { ownerUid: to, ownerName: "Mrs. Ada Bello" });
+    b.update(doc(f, "teams", T, "members", to), { role: "owner", officeId: null });
+    b.update(doc(f, "teams", T, "members", OWNER), { role: myRole, officeId: myOffice });
+    return b.commit();
+  };
+  it("the owner hands over to an active member in one go", async () => {
+    await assertSucceeds(handOver(db(OWNER), ADA, "leader", O1));
+    // Now Ada runs the team and Joseph is Office 1's leader.
+    await assertSucceeds(updateDoc(doc(db(ADA), "teams", T), { checkInDeadline: "11:00" }));
+    await assertFails(updateDoc(doc(db(OWNER), "teams", T), { checkInDeadline: "10:00" }));
+  });
+  it("nobody else can, and it can't be done halfway", async () => {
+    await assertFails(handOver(db(L1), L1, "member", O1));
+    await assertFails(updateDoc(doc(db(OWNER), "teams", T), { ownerUid: ADA }));
+    await assertFails(updateDoc(doc(db(OWNER), "teams", T, "members", ADA), { role: "owner", officeId: null }));
+    const f = db(OWNER);
+    const b = writeBatch(f);
+    b.update(doc(f, "teams", T), { ownerUid: STRANGER, ownerName: "Someone" });
+    await assertFails(b.commit());
+  });
+});

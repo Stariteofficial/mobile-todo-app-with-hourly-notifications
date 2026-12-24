@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { User, onAuthStateChanged } from "firebase/auth";
 import {
-  FieldPath, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, increment, onSnapshot, setDoc, updateDoc, writeBatch,
+  FieldPath, arrayRemove, arrayUnion, collection, deleteDoc, doc, documentId, getDoc, getDocs, increment, onSnapshot, query, setDoc, updateDoc,
+  where, writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
-import { BigGoal, Cycle, DEFAULT_SETTINGS, DayStat, Goal, Settings, Task, dayKey, goalProgress, isRepeating } from "./logic";
+import { BigGoal, Cycle, DEFAULT_SETTINGS, DayStat, Goal, Settings, Task, addDays, dayKey, goalProgress, isRepeating } from "./logic";
 
 const tasksCol = (uid: string) => collection(db, "users", uid, "tasks");
 const taskDoc = (uid: string, id: string) => doc(db, "users", uid, "tasks", id);
@@ -231,4 +232,15 @@ export function addWeeklyAction(uid: string, p: { title: string; target: number;
     count: 0, doneWeek: null, counts: {}, order, createdAt: Date.now(),
   };
   return setDoc(doc(goalsCol(uid)), g);
+}
+
+/** One member's days for a week, and their weekly goals (for a leader's weekly report). */
+export async function loadMemberWeek(uid: string, week: string): Promise<{ stats: Record<string, DayStat>; goals: Goal[] }> {
+  const [days, goals] = await Promise.all([
+    getDocs(query(collection(db, "users", uid, "days"), where(documentId(), ">=", week), where(documentId(), "<=", addDays(week, 6)))),
+    getDocs(goalsCol(uid)),
+  ]);
+  const stats: Record<string, DayStat> = {};
+  days.docs.forEach((d) => (stats[d.id] = { ...(d.data() as DayStat), date: d.id }));
+  return { stats, goals: goals.docs.map((d) => withGoalDefaults(d.data(), d.id)) };
 }

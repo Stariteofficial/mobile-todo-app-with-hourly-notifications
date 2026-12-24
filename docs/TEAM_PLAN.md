@@ -258,7 +258,11 @@ Two moments each day, like the paper routine:
 
 ## Phases
 
-**Progress:** Phases 1 to 4 are built.
+**Progress:** Phases 1 to 5 are built (the "later" items in phase 5 still need the pay-as-you-go plan or store accounts).
+Phase 5 notes: the weekly report is in Team → Today (Mondays: "Last week's report is ready"); it opens for any
+past week and downloads as a spreadsheet (CSV, opens in Excel or Google Sheets; on Android it opens the share
+sheet). The overall leader role is handed over from Team settings. Members choose the time of the daily
+"finish your list" reminder in Settings (5 PM by default, or off).
 Phase 4 notes: the "Wish on WhatsApp" button opens the member's chat directly for their leaders (who can see
 WhatsApp numbers); for everyone else it opens WhatsApp with the message typed, and they pick the chat.
 Members who haven't finished a working day yet this week appear on the leaderboard with 0/0. Members join with a link or code from the download page

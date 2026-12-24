@@ -2,13 +2,15 @@ import { useState } from "react";
 import {
   FREE_DAYS, Member, Office, TeamState, addOffice, approve, badgeFor, birthdayLabel, copyText, createLeaderInvite,
   leaderInviteText, memberInviteText, officesLedBy, openExternal, removeMember, resetMemberCode, setRole, updateOffice,
-  updateTeam, useAssignments, useContact, useStatuses, whatsappLink, LEADER_INVITE_DAYS,
+  updateTeam, useAssignments, useContact, useStatuses, whatsappLink, LEADER_INVITE_DAYS, handOver,
 } from "../../team";
 import { minutesOf, deadlineLabel } from "../../logic";
 import { Dashboard } from "./Dashboard";
 import { MemberDay } from "./MemberDay";
 import { AssignForm, AssignedList } from "./Assign";
 import { News } from "./News";
+import { Report } from "./Report";
+import { parseDay } from "../../logic";
 import { Leaderboard } from "./Leaderboard";
 import { Announcement, TeamEvent } from "../../team";
 
@@ -25,6 +27,7 @@ export function TeamView({ uid, t, today, announcements, events }: { uid: string
   const [section, setSection] = useState<"today" | "assigned" | "news" | "members">("today");
   const [person, setPerson] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [report, setReport] = useState(false);
   const statuses = useStatuses(t.teamId, me);
   const assignments = useAssignments(t.teamId, true);
 
@@ -33,6 +36,7 @@ export function TeamView({ uid, t, today, announcements, events }: { uid: string
   const pending = t.members.filter((m) => m.status === "pending" && mine.some((o) => o.id === m.officeId));
   const personM = person ? t.members.find((m) => m.uid === person) : null;
   if (personM) return <MemberDay t={t} m={personM} status={statuses[personM.uid]} today={today} onBack={() => setPerson(null)} />;
+  if (report) return <Report t={t} today={today} statuses={statuses} onBack={() => setReport(false)} />;
   if (assigning) return <AssignForm t={t} today={today} onDone={() => { setAssigning(false); setSection("assigned"); }} />;
 
   const officeSwitch = mine.length > 1 && (
@@ -59,6 +63,9 @@ export function TeamView({ uid, t, today, announcements, events }: { uid: string
         {officeSwitch}
         {office ? <Dashboard t={t} office={office} members={people} statuses={statuses} today={today} onOpen={setPerson} />
           : <p className="muted">No offices yet.</p>}
+        <button className="report-link" onClick={() => setReport(true)}>
+          📊 {parseDay(today).getDay() === 1 ? "Last week's report is ready" : "Weekly report"}
+        </button>
         <Leaderboard t={t} uid={uid} today={today} />
       </div>
     );
@@ -321,6 +328,58 @@ function TeamSettingsForm({ t, uid, onDone }: { t: TeamState; uid: string; onDon
       <div className="actions">
         <button onClick={onDone}>Cancel</button>
         <button className="primary" disabled={busy} onClick={save}>Save</button>
+      </div>
+      <HandOver t={t} onDone={onDone} />
+    </div>
+  );
+}
+
+/** Hand the overall leader role to someone else (for example when the leadership changes). */
+function HandOver({ t, onDone }: { t: TeamState; onDone: () => void }) {
+  const me = t.me!;
+  const team = t.team!;
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState("");
+  const [newName, setNewName] = useState("");
+  const [myRole, setMyRole] = useState<"leader" | "member">("member");
+  const [myOffice, setMyOffice] = useState(t.offices[0]?.id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const people = t.members.filter((m) => m.status === "active" && m.uid !== me.uid).sort((a, b) => a.name.localeCompare(b.name));
+  const target = people.find((m) => m.uid === to);
+  const office = t.offices.find((o) => o.id === myOffice);
+  const currentLeader = t.members.find((m) => m.role === "leader" && m.officeId === myOffice && m.status === "active" && m.uid !== to);
+  if (!open) return <button className="link danger-link handover-link" onClick={() => setOpen(true)}>Hand over the overall leader role…</button>;
+  const go = async () => {
+    if (!target || !office) return setErr("Choose who takes over, and your office.");
+    if (!confirm(`Make ${target.name} the overall team leader of ${team.name}? You'll become ${myRole === "leader" ? office.leaderTitle : `a member of ${office.name}`}, and only ${target.name.split(" ")[0]} can undo this.`)) return;
+    setBusy(true); setErr("");
+    try { await handOver(t.teamId!, me, target, newName, myRole, myOffice); onDone(); }
+    catch (e) { setErr(`Couldn't hand over: ${e instanceof Error ? e.message : e}`); setBusy(false); }
+  };
+  return (
+    <div className="handover form">
+      <h3>Hand over the overall leader role</h3>
+      <p className="muted small">The new overall leader gets everything you can do now: all offices, team settings and leader roles.</p>
+      <label><span>New overall leader</span>
+        <select value={to} onChange={(e) => { setTo(e.target.value); setNewName(people.find((m) => m.uid === e.target.value)?.name ?? ""); }}>
+          <option value="">Choose a person…</option>
+          {people.map((m) => <option key={m.uid} value={m.uid}>{m.name} · {t.offices.find((o) => o.id === m.officeId)?.name ?? ""}</option>)}
+        </select>
+      </label>
+      {target && <label><span>Their name as shown to the team</span><input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Mrs. Ada Bello" /></label>}
+      <label><span>Your office afterwards</span>
+        <select value={myOffice} onChange={(e) => setMyOffice(e.target.value)}>{t.offices.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
+      </label>
+      <div className="seg small">
+        <button className={myRole === "member" ? "on" : ""} onClick={() => setMyRole("member")}>Member</button>
+        <button className={myRole === "leader" ? "on" : ""} onClick={() => setMyRole("leader")}>{office?.leaderTitle ?? "Office leader"}</button>
+      </div>
+      {myRole === "leader" && currentLeader && <p className="muted small">{currentLeader.name} is already {office?.leaderTitle}; you'd both lead {office?.name}.</p>}
+      {err && <p className="error">{err}</p>}
+      <div className="actions">
+        <button onClick={() => setOpen(false)}>Cancel</button>
+        <button className="danger" disabled={busy || !target} onClick={go}>Hand over</button>
       </div>
     </div>
   );
