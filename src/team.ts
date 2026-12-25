@@ -5,7 +5,7 @@ import {
   CollectionReference, DocumentReference, DocumentSnapshot, Query, QuerySnapshot, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query,
   setDoc, updateDoc, where, writeBatch,
 } from "firebase/firestore";
-import { BoardEntry, MemberStatus } from "./logic";
+import { BoardEntry, MemberStatus, waNumber } from "./logic";
 import { db } from "./firebase";
 import { firebaseConfig } from "./firebase-config";
 
@@ -383,7 +383,7 @@ export function leaderInviteText(team: Team, office: Office, code: string) {
 
 /** A WhatsApp link that opens a chat picker (or a chat with `phone`) with the text typed in. */
 export function whatsappLink(text: string, phone?: string) {
-  const to = phone ? phone.replace(/[^0-9]/g, "") : "";
+  const to = phone ? waNumber(phone) : "";
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 }
 

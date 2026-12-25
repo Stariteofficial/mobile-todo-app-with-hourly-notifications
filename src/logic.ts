@@ -740,3 +740,15 @@ export function checkOutReminderAt(time: string | null | undefined, now: Date, f
   const at = new Date(now); at.setHours(h, m, 0, 0);
   return at > now ? at : null;
 }
+
+/**
+ * A phone number as WhatsApp links need it: digits only, with the country code.
+ * Local Nigerian numbers ("0801 234 5678") get 234 in place of the leading 0; "+234…" and "00234…" keep theirs.
+ */
+export function waNumber(phone: string): string {
+  let d = phone.replace(/[^0-9]/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = "234" + d.slice(1);
+  else if (d.length === 10 && /^[789]/.test(d)) d = "234" + d;
+  return d;
+}

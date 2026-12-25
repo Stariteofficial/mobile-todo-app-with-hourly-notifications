@@ -123,6 +123,7 @@ describe("weekly goals", () => {
   });
 });
 
+import { waNumber } from "./logic";
 import { autoCheck, checkInReminders, checkState, isLate, missedRun, lastCheckIn, MemberStatus } from "./logic";
 
 describe("team check-in", () => {
@@ -305,5 +306,19 @@ describe("finish-your-list reminder", () => {
     expect(checkOutReminderAt("09:00", now, "sun", true, false)).toBeNull();
     expect(checkOutReminderAt(null, now, "sun", true, false)).toBeNull();
     expect(checkOutReminderAt("17:00", new Date("2026-03-15T10:00:00"), "sun", true, false)).toBeNull();
+  });
+});
+
+describe("waNumber", () => {
+  it("adds Nigeria's country code to local numbers", () => {
+    expect(waNumber("0801 234 5678")).toBe("2348012345678");
+    expect(waNumber("08012345678")).toBe("2348012345678");
+    expect(waNumber("801 234 5678")).toBe("2348012345678");
+  });
+  it("keeps numbers that already have a country code", () => {
+    expect(waNumber("+234 801 234 5678")).toBe("2348012345678");
+    expect(waNumber("2348012345678")).toBe("2348012345678");
+    expect(waNumber("00234 801 234 5678")).toBe("2348012345678");
+    expect(waNumber("+44 7700 900123")).toBe("447700900123");
   });
 });
