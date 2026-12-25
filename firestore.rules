@@ -5,7 +5,7 @@ rules_version = '2';
 // Personal data lives under users/{uid}. Teams live under teams/{teamId}, with
 //   offices/{officeId}                 name, leaderTitle, memberCode
 //   members/{uid}                      name, officeId, role (owner | leader | member), status (pending | active), ...
-//   members/{uid}/private/contact      whatsapp (leaders only)
+//   members/{uid}/private/contact      whatsapp (leaders; the whole team on the member's birthday)
 // and invites/{code} holds invite codes (office member codes, and one-time leader codes).
 //
 // Who can do what:
@@ -46,6 +46,16 @@ service cloud.firestore {
     function leadsUser(uid) {
       let ptr = /databases/$(database)/documents/users/$(uid)/meta/team;
       return exists(ptr) && leadsMember(get(ptr).data.teamId, uid);
+    }
+    // Today is this member's shared birthday ("MM-DD"), in Nigeria time (UTC+1).
+    // A 29 February birthday counts on 28 February in other years.
+    function birthdayToday(t, uid) {
+      let b = get(memberPath(t, uid)).data.get('birthday', null);
+      let now = request.time + duration.value(1, 'h');
+      let bm = b is string ? int(b.split('-')[0]) : 0;
+      let bd = b is string ? int(b.split('-')[1]) : 0;
+      return b is string && bm == now.month()
+        && (bd == now.day() || (bm == 2 && bd == 29 && now.day() == 28 && now.year() % 4 != 0));
     }
     function leadsMember(t, uid) {
       return activeMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId);
@@ -232,10 +242,12 @@ service cloud.firestore {
           || (resource.data.role == 'member' && leadsOffice(t, resource.data.officeId))
         );
 
-        // A member's WhatsApp number: only they and their leaders can see it.
+        // A member's WhatsApp number: they and their leaders can see it, and on their birthday
+        // the rest of the team can too, so "Wish on WhatsApp" opens their chat.
         match /private/{d} {
           allow read, write: if signedIn() && me() == uid;
           allow read: if signedIn() && leadsMember(t, uid);
+          allow read: if signedIn() && d == 'contact' && activeMember(t, me()) && activeMember(t, uid) && birthdayToday(t, uid);
           // Removed or declined: the leader who removes them clears it too.
           allow delete: if signedIn() && isMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId);
         }

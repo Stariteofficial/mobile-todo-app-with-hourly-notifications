@@ -174,6 +174,22 @@ describe("approving and managing", () => {
     await assertFails(getDoc(doc(db(L2), "teams", T, "members", ADA, "private", "contact")));
     await assertFails(getDoc(doc(db(TUNDE), "teams", T, "members", ADA, "private", "contact")));
   });
+  it("WhatsApp numbers: the whole team on that member's birthday only", async () => {
+    // Today in Nigeria time, the same clock the rules use.
+    const lagos = new Date(Date.now() + 3_600_000);
+    const mmdd = (d: Date) => `${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+    const setBirthday = (b: string | null) => env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "teams", T, "members", ADA), { birthday: b }));
+    const contact = (uid: string) => getDoc(doc(db(uid), "teams", T, "members", ADA, "private", "contact"));
+    await setBirthday(mmdd(new Date(lagos.getTime() + 3 * 86_400_000)));
+    await assertFails(contact(TUNDE));
+    await setBirthday(null);
+    await assertFails(contact(TUNDE));
+    await setBirthday(mmdd(lagos));
+    await assertSucceeds(contact(TUNDE));
+    await assertSucceeds(contact(L2));
+    await assertFails(setDoc(doc(db(TUNDE), "teams", T, "members", ADA, "private", "contact"), { whatsapp: "+2340000000000" }));
+    await assertFails(getDoc(doc(db("stranger"), "teams", T, "members", ADA, "private", "contact")));
+  });
   it("team settings and leader titles: owner only; office leaders can reset their own link", async () => {
     await assertSucceeds(updateDoc(doc(db(OWNER), "teams", T, "offices", O1), { leaderTitle: "Head of Office 1" }));
     await assertFails(updateDoc(doc(db(L1), "teams", T, "offices", O1), { leaderTitle: "Boss" }));

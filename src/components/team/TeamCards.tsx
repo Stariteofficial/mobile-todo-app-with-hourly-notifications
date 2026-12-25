@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { addDays, calendarLink, isBirthday, parseDay } from "../../logic";
 import {
-  Announcement, Member, TeamEvent, TeamState, cheer, isLeader, markSeen, openExternal, useCheersForMe, useContact, useMyCheers, useSeenByMe,
+  Announcement, Member, TeamEvent, TeamState, cheer, markSeen, openExternal, useCheersForMe, useContact, useMyCheers, useSeenByMe,
   whatsappLink,
 } from "../../team";
 
@@ -53,9 +53,9 @@ function MyBirthday({ name, teamName, cheers }: { name: string; teamName: string
 
 function BirthdayCard({ t, m, today, cheered }: { t: TeamState; m: Member; today: string; cheered: boolean }) {
   const me = t.me!;
-  // Only leaders can see members' WhatsApp numbers; others pick the chat in WhatsApp.
-  const leads = isLeader(me) && (me.role === "owner" || me.officeId === m.officeId);
-  const phone = useContact(t.teamId!, leads ? m.uid : null);
+  // On their birthday the whole team may read the celebrant's number, so the wish opens their chat.
+  // No number saved (or not readable) → WhatsApp opens and you pick the chat.
+  const phone = useContact(t.teamId!, m.uid);
   const [busy, setBusy] = useState(false);
   const text = `Happy birthday ${firstName(m.name)}! 🎉 Wishing you a wonderful year ahead.`;
   return (
