@@ -49,7 +49,8 @@ export function News({ t, today, announcements, events }: { t: TeamState; today:
         ))}
         {birthdays.map(({ person, day }) => (
           <div key={person.uid} className="row up-row">
-            <div><div className="strong">🎂 {person.name}</div>
+            <Avatar uid={person.uid} name={person.name} />
+            <div className="member-name"><div className="strong">🎂 {person.name}</div>
               <div className="small muted">{parseDay(day).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })}{owner && person.officeId ? ` · ${officeName(person.officeId)}` : ""}</div></div>
           </div>
         ))}
