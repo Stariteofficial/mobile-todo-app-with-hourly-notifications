@@ -27,6 +27,7 @@ export function TeamView({ uid, t, today, announcements, events }: { uid: string
   const [showSettings, setShowSettings] = useState(false);
   const [section, setSection] = useState<"today" | "assigned" | "news" | "members" | "people">("today");
   const myPeople = useMyPeople(t);
+  const orgTab = myPeople.length > 0 || t.me?.role === "owner";
   const [person, setPerson] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [report, setReport] = useState(false);
@@ -51,7 +52,7 @@ export function TeamView({ uid, t, today, announcements, events }: { uid: string
       <button className={section === "today" ? "on" : ""} onClick={() => setSection("today")}>Today</button>
       <button className={section === "assigned" ? "on" : ""} onClick={() => setSection("assigned")}>Assigned</button>
       <button className={section === "news" ? "on" : ""} onClick={() => setSection("news")}>News</button>
-      {myPeople.length > 0 && <button className={section === "people" ? "on" : ""} onClick={() => setSection("people")}>People</button>}
+      {orgTab && <button className={section === "people" ? "on" : ""} onClick={() => setSection("people")}>Org</button>}
       <button className={section === "members" ? "on" : ""} onClick={() => setSection("members")}>
         Members{pending.length > 0 && <span className="dot inline-dot">{pending.length}</span>}
       </button>
@@ -73,7 +74,7 @@ export function TeamView({ uid, t, today, announcements, events }: { uid: string
       </div>
     );
   }
-  if (section === "people" && myPeople.length > 0) return <SponsorView t={t} today={today} header={sectionTabs} />;
+  if (section === "people" && orgTab) return <SponsorView t={t} today={today} header={sectionTabs} />;
   if (section === "news") {
     return (
       <div className="settings team">

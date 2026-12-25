@@ -7,7 +7,7 @@ import {
   Member, TeamState, acceptSponsee, askSponsor, cancelSponsor, copyText, isLeader, mySponsorCode, openExternal, setSponsor,
   sponsorCodeText, useAssignments, useStatusesOf, whatsappLink,
 } from "../../team";
-import { WhatsAppChip, initials, rowButton, stateText } from "./Dashboard";
+import { WhatsAppChip, initials, missedFor, stateText } from "./Dashboard";
 import { MemberDay } from "./MemberDay";
 import { AssignForm, AssignedList } from "./Assign";
 import { Report } from "./Report";
@@ -130,63 +130,45 @@ export function SponsorRequests({ t }: { t: TeamState }) {
   );
 }
 
-/** Team tab → My people: everyone below you in your sponsor line. `header` sits on top (a leader's section tabs). */
+/**
+ * Team tab → the organization: one person (or the whole team) at the top and the people they sponsored below,
+ * as circles. Tap a circle to go a level down; the path at the top goes back up. Below it, a sponsor's weekly
+ * report and the tasks they sent. The owner can switch between their own organization and the whole team.
+ */
 export function SponsorView({ t, today, header }: { t: TeamState; today: string; header?: ReactNode }) {
   const me = t.me!;
+  const owner = me.role === "owner";
   const people = useMyPeople(t);
-  const statuses = useStatusesOf(t.teamId, people.map((p) => p.m.uid));
-  const assignments = useAssignments(t.teamId, isLeader(me), me.uid);
+  const list = people.map((p) => p.m);
+  const [mode, setModeState] = useState<"mine" | "team">(() => (owner && localStorage.getItem(ORG_MODE) === "team" ? "team" : "mine"));
+  const setMode = (m: "mine" | "team") => { setModeState(m); localStorage.setItem(ORG_MODE, m); setFocus(null); };
+  const [focus, setFocus] = useState<string | null>(null); // null = the top (you, or the whole team)
   const [person, setPerson] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [report, setReport] = useState(false);
-  const deadline = t.team?.checkInDeadline ?? "12:00";
-  const list = people.map((p) => p.m);
+  const active = t.members.filter((m) => m.status === "active");
+  const shown = mode === "team" ? active : [me, ...list];
+  const statuses = useStatusesOf(t.teamId, shown.map((m) => m.uid));
+  const assignments = useAssignments(t.teamId, isLeader(me), me.uid);
 
-  const personM = person ? list.find((m) => m.uid === person) : null;
+  const personM = person ? active.find((m) => m.uid === person) : null;
   if (personM) return <MemberDay t={t} m={personM} status={statuses[personM.uid]} today={today} onBack={() => setPerson(null)} />;
   if (assigning) return <AssignForm t={t} today={today} sponsees={list} onDone={() => setAssigning(false)} />;
   if (report) return <Report t={t} today={today} statuses={statuses} sponsees={list} onBack={() => setReport(false)} />;
 
-  const levels = [...new Set(people.map((p) => p.level))];
-  const nameOf = (uid?: string | null) => t.members.find((m) => m.uid === uid)?.name ?? "";
   const mine = assignments.filter((a) => a.by === me.uid && a.recipients.some((r) => list.some((m) => m.uid === r)));
-
   return (
     <div className="settings team">
       {header}
-      {people.length === 0 && (
-        <p className="muted center">No one yet. Share your sponsor code from Settings → Team → My sponsor.</p>
-      )}
-      {levels.map((lv) => (
-        <div key={lv}>
-          <h2>{lv === 1 ? "Sponsored by you" : `Level ${lv}`} · {people.filter((p) => p.level === lv).length}</h2>
-          <div className="card-group">
-            {people.filter((p) => p.level === lv).map(({ m }) => {
-              const s: MemberStatus | undefined = statuses[m.uid];
-              const st = checkState(s, today, deadline, m.freeDay);
-              const fresh = s?.day === today;
-              return (
-                <div key={m.uid} className="row dash-row" {...rowButton(() => setPerson(m.uid))}>
-                  <span className="avatar">{initials(m.name)}</span>
-                  <span className="member-name">
-                    {m.name}
-                    <div className={`small state-${st}`}>{stateText(st, s)}</div>
-                    {lv > 1 && <div className="small muted">Sponsored by {nameOf(m.sponsorUid)}</div>}
-                    <WhatsAppChip teamId={t.teamId!} m={m} />
-                  </span>
-                  <span className="dash-nums">
-                    {fresh && s!.total > 0 ? <b>{s!.done}/{s!.total}</b> : <span className="muted">–</span>}
-                    {s && s.streak > 0 && <div className="small">🏆 {s.streak}</div>}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+      {owner && (
+        <div className="seg org-switch">
+          <button className={mode === "mine" ? "on" : ""} onClick={() => setMode("mine")}>Mine</button>
+          <button className={mode === "team" ? "on" : ""} onClick={() => setMode("team")}>Whole team</button>
         </div>
-      ))}
-      {people.length > 0 && (
+      )}
+      <OrgTree t={t} today={today} mode={mode} focus={focus} setFocus={setFocus} statuses={statuses} onOpen={setPerson} />
+      {mode === "mine" && people.length > 0 && (
         <>
-          <p className="muted small">Tap someone to see their full lists.</p>
           <button className="report-link" onClick={() => setReport(true)}>
             📊 {parseDay(today).getDay() === 1 ? "Last week's report is ready" : "Weekly report"}
           </button>
@@ -197,6 +179,132 @@ export function SponsorView({ t, today, header }: { t: TeamState; today: string;
     </div>
   );
 }
+
+const ORG_MODE = "lumitrack.orgMode";
+const TEAM = "__team__";
+const RING: Record<string, string> = { out: "#22A06B", in: "#0E7C86", late: "#E8833A", none: "#B8C0C4", free: "#B8C0C4", empty: "#B8C0C4" };
+
+function OrgTree({ t, today, mode, focus, setFocus, statuses, onOpen }: {
+  t: TeamState; today: string; mode: "mine" | "team"; focus: string | null; setFocus: (u: string | null) => void;
+  statuses: Record<string, MemberStatus>; onOpen: (uid: string) => void;
+}) {
+  const me = t.me!;
+  const deadline = t.team?.checkInDeadline ?? "12:00";
+  const active = t.members.filter((m) => m.status === "active");
+  const byId = (u: string) => active.find((m) => m.uid === u);
+  const linked = (m: Member) => m.sponsorStatus === "accepted" && !!m.sponsorUid && !!byId(m.sponsorUid);
+  const kidsOf = (u: string) => active.filter((m) => linked(m) && m.sponsorUid === u).sort((a, b) => a.name.localeCompare(b.name));
+  const under = (u: string) => downlineOf(u, active).length;
+  const rootId = mode === "team" ? TEAM : me.uid;
+  const at = focus && (focus === TEAM || byId(focus)) ? focus : rootId;
+
+  // The path from the top to the circle in focus.
+  const path: string[] = [];
+  for (let u: string | undefined = at; u && u !== rootId; u = byId(u)?.sponsorStatus === "accepted" ? byId(u)?.sponsorUid ?? undefined : undefined) {
+    path.unshift(u);
+    if (path.length > 100) break;
+    if (mode === "team" && !linked(byId(u)!)) break;
+  }
+  path.unshift(rootId);
+
+  const state = (m: Member) => checkState(statuses[m.uid], today, deadline, m.freeDay);
+  const warn = (m: Member) => state(m) === "none" && missedFor(m, statuses[m.uid], today) >= 3;
+  const label = (u: string) => (u === TEAM ? t.team?.name ?? "Team" : u === me.uid ? "You" : first(byId(u)?.name ?? ""));
+
+  const tops = active.filter((m) => !linked(m) && under(m.uid) > 0).sort((a, b) => under(b.uid) - under(a.uid));
+  const loose = active.filter((m) => !linked(m) && under(m.uid) === 0 && m.role !== "owner");
+  const kids = at === TEAM ? tops : kidsOf(at);
+  const focusM = at === TEAM ? null : byId(at)!;
+
+  const inScope = at === TEAM ? active : focusM ? [focusM, ...downlineOf(focusM.uid, active).map((d) => byId(d.uid)!)] : [];
+  const checkedIn = inScope.filter((m) => ["in", "late", "out"].includes(state(m))).length;
+  const summary = at === TEAM
+    ? `${active.length} members · ${tops.length} ${tops.length === 1 ? "organization" : "organizations"} · ${inScope.length - checkedIn} not checked in`
+    : `${at === me.uid ? "You" : first(focusM!.name)} · ${under(at)} ${under(at) === 1 ? "person" : "people"}${at === me.uid ? ` · ${kids.length} sponsored by you` : ""} · ${inScope.filter((m) => m.uid !== at && ["in", "late", "out"].includes(state(m))).length} checked in today`;
+  const upline = mode === "mine" && at === me.uid ? [...(me.sponsorLine ?? [])].reverse().map((u) => byId(u)?.name).filter(Boolean) : [];
+
+  const Circle = ({ m, big }: { m: Member; big?: boolean }) => (
+    <span className={`org-circle ${big ? "big" : ""}`} style={{ borderColor: RING[state(m)] }}>
+      {initials(m.name)}
+      {!big && under(m.uid) > 0 && <span className="org-count">{under(m.uid)}</span>}
+      {warn(m) && <span className="org-warn" title="No check-in for 3+ days">⚠</span>}
+    </span>
+  );
+
+  return (
+    <div className="org">
+      <div className="org-crumbs">
+        {upline.length > 0 && <span className="muted">Your line: {upline.join(" › ")} › </span>}
+        {path.map((u, i) => i === path.length - 1
+          ? <b key={u}>{label(u)}</b>
+          : <span key={u}><button className="link" onClick={() => setFocus(u)}>{label(u)}</button> › </span>)}
+      </div>
+      <div className="muted small org-summary">{summary}</div>
+
+      <div className="org-focus">
+        {focusM ? <Circle m={focusM} big /> : <span className="org-circle big team">{initials(t.team?.name ?? "Team")}</span>}
+        <div className="org-name">{focusM ? (focusM.uid === me.uid ? "You" : focusM.name) : t.team?.name}</div>
+        <div className="muted small center">
+          {focusM
+            ? <>{warn(focusM) ? `No check-in for ${missedFor(focusM, statuses[focusM.uid], today)} days` : stateText(state(focusM), statuses[focusM.uid]) || "Not checked in"}
+                {t.offices.find((o) => o.id === focusM.officeId) ? ` · ${t.offices.find((o) => o.id === focusM.officeId)!.name}` : ""}</>
+            : t.offices.map((o) => o.name).join(" and ")}
+        </div>
+        {focusM && focusM.uid !== me.uid && (
+          <div className="org-actions">
+            <WhatsAppChip teamId={t.teamId!} m={focusM} />
+            <button className="primary" onClick={() => onOpen(focusM.uid)}>View day</button>
+          </div>
+        )}
+      </div>
+
+      {kids.length > 0 ? (
+        <>
+          <div className="org-stem" />
+          <div className="org-label">
+            {at === TEAM ? `Top of each organization · ${kids.length}` : at === me.uid ? `Sponsored by you · ${kids.length}` : `Sponsored by ${first(focusM!.name)} · ${kids.length}`}
+          </div>
+          <div className="org-kids">
+            {kids.map((m) => (
+              <button key={m.uid} className="org-kid" onClick={() => setFocus(m.uid)}>
+                <Circle m={m} />
+                <span className="org-kid-name">{m.uid === me.uid ? "You" : first(m.name)}</span>
+                <span className="muted org-kid-state">{warn(m) ? `No check-in ${missedFor(m, statuses[m.uid], today)} days` : STATE_SHORT[state(m)]}</span>
+              </button>
+            ))}
+          </div>
+          <p className="muted small center">Tap someone to see the people under them.</p>
+        </>
+      ) : (
+        <p className="muted small center">
+          {at === me.uid ? "No one yet. Share your sponsor code from Settings → Team → My sponsor." : at === TEAM ? "No one has a sponsor yet." : `${first(focusM!.name)} hasn't sponsored anyone yet.`}
+        </p>
+      )}
+
+      {at === TEAM && loose.length > 0 && (
+        <>
+          <div className="org-label">No sponsor yet · {loose.length}</div>
+          <div className="card-group">
+            {loose.sort((a, b) => a.name.localeCompare(b.name)).map((m) => (
+              <div key={m.uid} className="row org-loose">
+                <span><b>{m.uid === me.uid ? "You" : m.name}</b>{t.offices.find((o) => o.id === m.officeId) ? <span className="muted"> · {t.offices.find((o) => o.id === m.officeId)!.name}</span> : null}
+                  <SponsorAdmin t={t} m={m} />
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="org-legend">
+        <span><i style={{ background: RING.out }} />Checked out</span><span><i style={{ background: RING.in }} />Checked in</span>
+        <span><i style={{ background: RING.late }} />Late</span><span><i style={{ background: RING.none }} />Not yet</span><span>⚠ 3+ days</span>
+      </div>
+    </div>
+  );
+}
+
+const STATE_SHORT: Record<string, string> = { none: "Not yet", in: "Checked in", late: "Late", out: "Checked out", free: "Free day", empty: "" };
 
 /** Team → Members (leaders see who sponsors whom; the owner can change it). */
 export function SponsorAdmin({ t, m }: { t: TeamState; m: Member }) {

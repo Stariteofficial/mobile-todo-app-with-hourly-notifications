@@ -460,3 +460,29 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
 .sponsor-admin .inline { justify-content: flex-end; }
 .people-title { margin-top: 0; }
 .pad-x { margin: 0 14px 10px; }
+
+/* Team → organization circles */
+.org-switch { display: flex; width: 100%; }
+.org-switch button { flex: 1; }
+.org-crumbs { font-size: 15px; line-height: 1.5; }
+.org-crumbs button.link { padding: 0; font-weight: 600; font-size: 15px; }
+.org-summary { margin-top: 2px; }
+.org-focus { margin-top: 14px; background: var(--card); border-radius: 18px; padding: 18px 14px 16px; display: flex; flex-direction: column; align-items: center; box-shadow: var(--shadow); }
+.org-circle { position: relative; width: 62px; height: 62px; border-radius: 50%; border: 4px solid; display: grid; place-items: center; font-weight: 700; font-size: 19px; background: var(--card); color: var(--text); }
+.org-circle.big { width: 82px; height: 82px; border-width: 5px; font-size: 25px; }
+.org-circle.team { background: var(--accent); color: #fff; border: 0; }
+.org-count { position: absolute; right: -7px; bottom: -4px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 7px; border: 2px solid var(--card); }
+.org-warn { position: absolute; left: -7px; top: -7px; width: 24px; height: 24px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-size: 14px; box-shadow: var(--shadow); }
+.org-name { font-weight: 700; font-size: 18px; margin-top: 8px; text-align: center; }
+.org-actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+.org-actions .primary { padding: 8px 16px; }
+.org-stem { width: 2px; height: 18px; background: var(--line); margin: 0 auto; }
+.org-label { margin: 4px 0 10px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; text-align: center; }
+.org-kids { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 4px; }
+.org-kid { width: 31%; display: flex; flex-direction: column; align-items: center; border: 0; background: none; padding: 4px 0; color: inherit; cursor: pointer; }
+.org-kid-name { font-weight: 600; font-size: 14px; margin-top: 6px; }
+.org-kid-state { font-size: 11.5px; margin-top: 1px; }
+.org-loose { display: block; }
+.org-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 11px; color: var(--muted); margin: 18px 0 6px; }
+.org-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.seg.sections { max-width: 100%; overflow-x: auto; }

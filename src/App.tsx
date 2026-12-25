@@ -200,7 +200,7 @@ function Main({ user }: { user: User }) {
         )}
         {tab === "week" && <WeekView uid={uid} goals={data.goals} week={week} settings={data.settings} today={today} mode={weekMode} setMode={setWeekMode} />}
         {tab === "team" && leader && <TeamView uid={uid} t={team} today={today} announcements={announcements} events={events} />}
-        {tab === "team" && !leader && sponsor && <SponsorView t={team} today={today} header={<h2 className="people-title">My people</h2>} />}
+        {tab === "team" && !leader && sponsor && <SponsorView t={team} today={today} header={<h2 className="people-title">My organization</h2>} />}
         {tab === "history" && <HistoryView tasks={data.tasks} goals={data.goals} stats={data.stats} today={today} streak={streak}
           team={tStreak ? { streak: tStreak, badges, onTime: onTime!, deadline, freeDay, joinedDay } : null}
           extra={inOffice ? <Leaderboard t={team} uid={uid} today={today} onBoard={onBoard} onJoin={joinBoard} /> : null} />}
