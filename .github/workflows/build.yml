@@ -118,9 +118,16 @@ jobs:
             printf '# LumiTrack downloads\n\nGet LumiTrack from the download page: https://daily-todo-5ec5d.web.app\n' | base64 -w0 > readme.b64
             gh api -X PUT "repos/$REPO/contents/README.md" -f message="Add README" -f content="$(cat readme.b64)"
           fi
+          # Only a newer version becomes "latest": a slow build that finishes after a newer one mustn't replace it.
+          current=$(gh release view --repo "$REPO" --json tagName --jq .tagName 2>/dev/null | sed 's/^v//')
+          newer=true
+          if [ -n "$current" ] && [ "$(printf '%s\n%s\n' "$current" "$VERSION_NAME" | sort -V | tail -1)" != "$VERSION_NAME" ]; then
+            newer=false; echo "v$current is newer; v${VERSION_NAME} won't be marked latest."
+          fi
           if gh release view "v${VERSION_NAME}" --repo "$REPO" >/dev/null 2>&1; then
             gh release upload "v${VERSION_NAME}" pub/* --repo "$REPO" --clobber
+            if [ "$newer" = true ]; then gh release edit "v${VERSION_NAME}" --repo "$REPO" --latest; fi
             exit 0
           fi
-          gh release create "v${VERSION_NAME}" pub/* --repo "$REPO" --title "LumiTrack ${VERSION_NAME}" --latest \
+          gh release create "v${VERSION_NAME}" pub/* --repo "$REPO" --title "LumiTrack ${VERSION_NAME}" --latest=$newer \
             --notes "Download page: https://daily-todo-5ec5d.web.app"
