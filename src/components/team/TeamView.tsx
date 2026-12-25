@@ -2,10 +2,10 @@ import { useState } from "react";
 import {
   FREE_DAYS, Member, Office, TeamState, addOffice, approve, badgeFor, birthdayLabel, copyText, createLeaderInvite,
   leaderInviteText, memberInviteText, officesLedBy, openExternal, removeMember, resetMemberCode, setRole, updateOffice,
-  updateTeam, useAssignments, useContact, useStatuses, whatsappLink, LEADER_INVITE_DAYS, handOver,
+  updateTeam, isLeader, useAssignments, useContact, useStatuses, whatsappLink, LEADER_INVITE_DAYS, handOver,
 } from "../../team";
 import { minutesOf, deadlineLabel } from "../../logic";
-import { Dashboard } from "./Dashboard";
+import { Dashboard, WhatsAppChip, rowButton } from "./Dashboard";
 import { MemberDay } from "./MemberDay";
 import { AssignForm, AssignedList } from "./Assign";
 import { News } from "./News";
@@ -159,20 +159,23 @@ function MemberRow({ m, t, me, owner, open, onToggle }: { m: Member; t: TeamStat
   const badge = badgeFor(m, team, t.offices);
   const phone = useContact(team.id, open ? m.uid : null);
   const office = t.offices.find((o) => o.id === m.officeId);
+  // Leaders see a WhatsApp button under the names of the people they lead.
+  const canSeeNumbers = isLeader(t.me) && (t.me!.role === "owner" || t.me!.officeId === m.officeId);
   const canRemove = m.uid !== me && (owner || m.role === "member");
   const [busy, setBusy] = useState(false);
   const act = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); } catch (e) { alert(String(e)); } setBusy(false); };
 
   return (
     <div className={`member ${open ? "open" : ""}`}>
-      <button className="row member-head" onClick={onToggle}>
+      <div className="row member-head" {...rowButton(onToggle)}>
         <span className="avatar">{m.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>
         <span className="member-name">
           {m.name}{m.uid === me ? " (you)" : ""}
           {badge && <div><span className="badge">{badge}</span></div>}
+          {canSeeNumbers && m.uid !== me && <div><WhatsAppChip teamId={team.id} m={m} /></div>}
         </span>
         <span className="muted">{open ? "▴" : "▾"}</span>
-      </button>
+      </div>
       {open && (
         <div className="member-body">
           <div className="muted small">

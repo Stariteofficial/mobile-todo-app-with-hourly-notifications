@@ -10,6 +10,26 @@ export function stateText(st: CheckState, s: MemberStatus | undefined) {
   return at ? `${STATE_LABEL[st]}, ${clockLabel(at)}` : STATE_LABEL[st];
 }
 
+/** Lets a whole row act as a button while holding a real button (e.g. WhatsApp) inside it. */
+export const rowButton = (onClick: () => void) => ({
+  role: "button", tabIndex: 0, onClick,
+  onKeyDown: (e: { key: string; target: EventTarget; currentTarget: EventTarget; preventDefault(): void }) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onClick(); }
+  },
+});
+
+/** A small WhatsApp button for leaders, shown only when the member has saved a number. */
+export function WhatsAppChip({ teamId, m }: { teamId: string; m: Member }) {
+  const phone = useContact(teamId, m.uid);
+  if (!phone) return null;
+  return (
+    <button type="button" className="wa-chip" aria-label={`WhatsApp ${m.name}`}
+      onClick={(e) => { e.stopPropagation(); openExternal(whatsappLink(`Hi ${m.name.trim().split(/\s+/)[0]}, `, phone)); }}>
+      💬 WhatsApp
+    </button>
+  );
+}
+
 export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 export function missedFor(m: Member, s: MemberStatus | undefined, today: string) {
@@ -56,7 +76,7 @@ export function Dashboard({ t, office, members, statuses, today, onOpen }: {
           const fresh = s?.day === today;
           const badge = badgeFor(m, t.team, t.offices);
           return (
-            <button key={m.uid} className="row dash-row" onClick={() => onOpen(m.uid)}>
+            <div key={m.uid} className="row dash-row" {...rowButton(() => onOpen(m.uid))}>
               <span className="avatar">{initials(m.name)}</span>
               <span className="member-name">
                 {m.name} {badge && <span className="badge">{badge}</span>}
@@ -68,12 +88,13 @@ export function Dashboard({ t, office, members, statuses, today, onOpen }: {
                     {s.goalsTotal ? `🎯 ${s.goalsDone}/${s.goalsTotal} goals` : ""}
                   </div>
                 ) : null}
+                {m.uid !== t.me?.uid && <WhatsAppChip teamId={t.teamId!} m={m} />}
               </span>
               <span className="dash-nums">
                 {fresh && s!.total > 0 ? <b>{s!.done}/{s!.total}</b> : <span className="muted">–</span>}
                 {s && s.streak > 0 && <div className="small">🏆 {s.streak}</div>}
               </span>
-            </button>
+            </div>
           );
         })}
       </div>

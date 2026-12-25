@@ -441,3 +441,10 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
 .twostep-qr { width: 200px; height: 200px; align-self: center; background: #fff; border-radius: 8px; padding: 6px; }
 .twostep-key { word-break: break-all; user-select: all; font-size: 13px; }
 .twostep .error, .twostep .info { margin: 0 14px 12px; }
+
+/* WhatsApp button under a member's name (leaders) */
+.wa-chip {
+  margin-top: 6px; padding: 4px 10px; font-size: 13px; font-weight: 600; border-radius: 99px;
+  border: 1px solid #25d36655; background: #25d3661a; color: #128c4a;
+}
+[role="button"].row { cursor: pointer; }
