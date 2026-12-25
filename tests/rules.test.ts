@@ -170,6 +170,11 @@ describe("approving and managing", () => {
     await assertFails(deleteDoc(doc(db(TUNDE), "teams", T, "members", TUNDE)));
     await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "teams", T, "members", NEW), member("New Person", O1, "member", "pending", "AAAA-1111")));
     await assertSucceeds(deleteDoc(doc(db(NEW), "teams", T, "members", NEW)));
+    // An older app's Leave button can't unlink an approved member from their team either...
+    await assertFails(deleteDoc(doc(db(TUNDE), "users", TUNDE, "meta", "team")));
+    // ...but once someone has been removed, they can clear it.
+    await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), "teams", T, "members", TUNDE)));
+    await assertSucceeds(deleteDoc(doc(db(TUNDE), "users", TUNDE, "meta", "team")));
   });
   it("WhatsApp numbers: yourself and your leaders only", async () => {
     await assertSucceeds(getDoc(doc(db(L1), "teams", T, "members", ADA, "private", "contact")));

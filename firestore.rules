@@ -119,7 +119,11 @@ service cloud.firestore {
     // Your own data is yours. Your team leaders can read it, and add tasks and weekly goals to it.
     match /users/{uid}/{coll}/{id} {
       allow read: if signedIn() && (me() == uid || leadsUser(uid) || sponsorsUser(uid));
-      allow write: if signedIn() && me() == uid && !(coll in ['tasks', 'goals']);
+      allow create, update: if signedIn() && me() == uid && !(coll in ['tasks', 'goals']);
+      // Your pointer to your team stays while you're an approved member (members can't leave on their own;
+      // older app versions still had a Leave button).
+      allow delete: if signedIn() && me() == uid && !(coll in ['tasks', 'goals'])
+        && !(coll == 'meta' && id == 'team' && activeMember(resource.data.teamId, uid));
     }
 
     // Tasks and weekly goals. Ones a leader assigned (they have assignedBy) can only be ticked by the member,
