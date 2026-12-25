@@ -9,6 +9,7 @@ import { playTick, setSoundOn, soundOn } from "../sound";
 import { quoteOn, setQuoteOn } from "../quotes";
 import { TeamState } from "../team";
 import { TeamSettings } from "./team/TeamSettings";
+import { TwoStepSettings } from "./TwoStep";
 
 const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
 
@@ -140,6 +141,9 @@ export function SettingsView({ uid, user, settings, tasks, team }: { uid: string
       )}
 
       <TeamSettings uid={uid} t={team} />
+
+      {/* 2-step verification is offered to the team owner only, for now. */}
+      {team.me?.role === "owner" && team.me.status === "active" && <TwoStepSettings user={user} />}
 
       <h2>Account</h2>
       <div className="card-group">

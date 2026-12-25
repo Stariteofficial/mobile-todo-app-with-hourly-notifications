@@ -1,7 +1,8 @@
 import { FormEvent, useState } from "react";
-import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
+import { MultiFactorResolver, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase";
 import { PENDING_JOIN } from "../widget";
+import { SecondStep, needsSecondStep } from "./TwoStep";
 
 const messages: Record<string, string> = {
   "auth/invalid-credential": "Wrong email or password.",
@@ -21,6 +22,7 @@ export function AuthScreen() {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
+  const [resolver, setResolver] = useState<MultiFactorResolver | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -31,6 +33,8 @@ export function AuthScreen() {
       if (mode === "in") await signInWithEmailAndPassword(auth, email.trim(), password);
       else await createUserWithEmailAndPassword(auth, email.trim(), password);
     } catch (err: any) {
+      const r = needsSecondStep(err);
+      if (r) return setResolver(r);
       setError(messages[err?.code] ?? err?.message ?? "Something went wrong.");
     } finally {
       setBusy(false);
@@ -47,6 +51,8 @@ export function AuthScreen() {
       setError(messages[err?.code] ?? err?.message);
     }
   }
+
+  if (resolver) return <div className="center-screen"><SecondStep resolver={resolver} onCancel={() => { setResolver(null); setPassword(""); }} /></div>;
 
   return (
     <div className="center-screen">

@@ -433,3 +433,11 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
 .goal-swipe > .goal { touch-action: pan-y; position: relative; background: var(--card); }
 .goal-swipe > .goal { border-bottom: 1px solid var(--line); }
 .goal-swipe:last-child > .goal { border-bottom: 0; }
+
+/* 2-step verification */
+.twostep-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.twostep-body p { margin: 0; }
+.twostep-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.twostep-qr { width: 200px; height: 200px; align-self: center; background: #fff; border-radius: 8px; padding: 6px; }
+.twostep-key { word-break: break-all; user-select: all; font-size: 13px; }
+.twostep .error, .twostep .info { margin: 0 14px 12px; }
