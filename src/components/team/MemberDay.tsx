@@ -37,6 +37,9 @@ export function MemberDay({ t, m, status, today, onBack }: { t: TeamState; m: Me
         <div>
           <h2 className="md-name">{m.name}</h2>
           <div className="muted small">{office?.name}{badge ? <> · <span className="badge">{badge}</span></> : null}</div>
+          {m.sponsorStatus === "accepted" && m.sponsorUid && (
+            <div className="muted small">🤝 Sponsor: {t.members.find((x) => x.uid === m.sponsorUid)?.name ?? "former member"}</div>
+          )}
         </div>
       </div>
       <div className={`checkin ${st === "late" ? "late" : st === "out" ? "done" : "in"}`}>

@@ -1,19 +1,20 @@
 import { useEffect, useState } from "react";
 import { Goal, Task, isDoneOn, isGoalDone, parseDay, repeatLabel, weekLabel, weekOf } from "../../logic";
-import { Assignment, TeamState, assign, assignmentCopies, fromLabelFor, officesLedBy, unassign } from "../../team";
+import { Assignment, Member, TeamState, assign, assignmentCopies, fromLabelFor, officesLedBy, unassign } from "../../team";
 import { RepeatPicker } from "../RepeatPicker";
 
 type Target = { kind: "office"; id: string } | { kind: "all" } | { kind: "people" };
 
 /** Assign a daily task or a weekly goal to an office, everyone, or chosen people. */
-export function AssignForm({ t, today, onDone }: { t: TeamState; today: string; onDone: () => void }) {
+/** `sponsees`: assigning as a sponsor, to the people below you in your sponsor line. */
+export function AssignForm({ t, today, onDone, sponsees }: { t: TeamState; today: string; onDone: () => void; sponsees?: Member[] }) {
   const me = t.me!;
   const team = t.team!;
   const owner = me.role === "owner";
   const mine = officesLedBy(me, t.offices);
   const [kind, setKind] = useState<"task" | "goal">("task");
   const [title, setTitle] = useState("");
-  const [target, setTarget] = useState<Target>({ kind: "office", id: mine[0]?.id ?? "" });
+  const [target, setTarget] = useState<Target>(sponsees ? { kind: "all" } : { kind: "office", id: mine[0]?.id ?? "" });
   const [people, setPeople] = useState<string[]>([]);
   const [date, setDate] = useState(today);
   const [repeatDays, setRepeatDays] = useState<number[] | null>(null);
@@ -22,14 +23,14 @@ export function AssignForm({ t, today, onDone }: { t: TeamState; today: string; 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const eligible = t.members.filter((m) => m.status === "active" && m.uid !== me.uid && m.role !== "owner" && mine.some((o) => o.id === m.officeId));
+  const eligible = sponsees ?? t.members.filter((m) => m.status === "active" && m.uid !== me.uid && m.role !== "owner" && mine.some((o) => o.id === m.officeId));
   const recipients =
     target.kind === "all" ? eligible
       : target.kind === "office" ? eligible.filter((m) => m.officeId === target.id)
       : eligible.filter((m) => people.includes(m.uid));
-  const label = fromLabelFor(me, team, t.offices);
+  const label = sponsees ? `${me.name.slice(0, 49)} (Sponsor)` : fromLabelFor(me, team, t.offices);
   const officeName = (id: string | null) => t.offices.find((o) => o.id === id)?.name ?? "";
-  const where = target.kind === "all" ? "everyone" : target.kind === "office" ? `everyone in ${officeName(target.id)}` : recipients.length === 1 ? recipients[0].name : `${recipients.length} people`;
+  const where = target.kind === "all" ? (sponsees ? "all your people" : "everyone") : target.kind === "office" ? `everyone in ${officeName(target.id)}` : recipients.length === 1 ? recipients[0].name : `${recipients.length} people`;
 
   const send = async () => {
     if (!title.trim()) return setErr("Type the task first.");
@@ -65,16 +66,30 @@ export function AssignForm({ t, today, onDone }: { t: TeamState; today: string; 
         </label>
         <div>
           <span className="label">Send to</span>
+          {sponsees ? (
+            <div className="chips">
+              <button className={chip(target.kind === "all")} onClick={() => setTarget({ kind: "all" })}>All my people ({sponsees.length})</button>
+              <button className={chip(target.kind === "people")} onClick={() => setTarget({ kind: "people" })}>Choose people</button>
+            </div>
+          ) : <>
           <div className="chips">
             {mine.map((o) => <button key={o.id} className={chip(target.kind === "office" && target.id === o.id)} onClick={() => setTarget({ kind: "office", id: o.id })}>{owner ? o.name : `All of ${o.name}`}</button>)}
             {owner && mine.length > 1 && <button className={chip(target.kind === "all")} onClick={() => setTarget({ kind: "all" })}>Everyone</button>}
             <button className={chip(target.kind === "people")} onClick={() => setTarget({ kind: "people" })}>Choose people</button>
           </div>
           {!owner && <div className="muted small">You can assign only within {officeName(me.officeId)}. {team.ownerName} can assign to every office.</div>}
+          </>}
           {target.kind === "people" && (
             <div className="people">
               {eligible.length === 0 && <div className="muted small">No members yet.</div>}
-              {mine.map((o) => {
+              {sponsees && [...sponsees].sort((a, b) => a.name.localeCompare(b.name)).map((m) => (
+                <label key={m.uid} className="check-row">
+                  <input type="checkbox" checked={people.includes(m.uid)}
+                    onChange={(e) => setPeople(e.target.checked ? [...people, m.uid] : people.filter((x) => x !== m.uid))} />
+                  <span>{m.name}</span>
+                </label>
+              ))}
+              {!sponsees && mine.map((o) => {
                 const inO = eligible.filter((m) => m.officeId === o.id).sort((a, b) => a.name.localeCompare(b.name));
                 if (!inO.length) return null;
                 return (

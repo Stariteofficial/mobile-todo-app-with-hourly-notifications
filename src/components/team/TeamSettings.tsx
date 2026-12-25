@@ -5,6 +5,7 @@ import {
   saveWhatsapp, updateProfile,
 } from "../../team";
 import { ProfileDraft, ProfileFields, draftBirthday, draftFrom } from "./ProfileFields";
+import { SponsorCard } from "./Sponsor";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message.replace(/^Firebase: /, "") : String(e));
 
@@ -95,7 +96,8 @@ export function TeamSettings({ uid, t }: { uid: string; t: TeamState }) {
   }
 
   const badge = badgeFor(me, t.team, t.offices);
-  const viewers = leadersOf(me, t.members);
+  const viewers = [...leadersOf(me, t.members),
+    ...t.members.filter((m) => (me.sponsorLine ?? []).includes(m.uid) && !leadersOf(me, t.members).some((l) => l.uid === m.uid))];
   return (
     <>
       <h2>Team</h2>
@@ -120,13 +122,14 @@ export function TeamSettings({ uid, t }: { uid: string; t: TeamState }) {
               <button onClick={() => setMode("edit")}>Edit</button>
               {me.role !== "owner" && (
                 <button className="danger" onClick={() => {
-                  if (confirm(`Leave ${t.team?.name}? Your leaders will no longer see your lists. Your own tasks and history stay with you.`)) leaveTeam(uid, t.teamId!);
+                  if (confirm(`Leave ${t.team?.name}? Your leaders will no longer see your lists. Your own tasks and history stay with you.`)) leaveTeam(uid, t.teamId!, me.sponsorCode);
                 }}>Leave team</button>
               )}
             </span>
           </div>
         )}
       </div>
+      <SponsorCard t={t} />
     </>
   );
 }
@@ -179,6 +182,7 @@ function JoinFlow({ uid, initialCode, onCancel }: { uid: string; initialCode: st
       } else {
         setErr(r.reason === "used" ? "This leader invite has already been used. Ask for a new one."
           : r.reason === "expired" ? "This invite has expired. Ask for a new one."
+          : r.reason === "sponsor" ? "That's a sponsor code. To join, use the invite code from your team leader. Add your sponsor after you've joined."
           : "That code wasn't found. Check it and try again.");
       }
     } catch (e) {

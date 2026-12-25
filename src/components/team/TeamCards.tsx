@@ -4,6 +4,7 @@ import {
   Announcement, Member, TeamEvent, TeamState, cheer, markSeen, openExternal, useCheersForMe, useContact, useMyCheers, useSeenByMe,
   whatsappLink,
 } from "../../team";
+import { SponsorRequests } from "./Sponsor";
 
 const firstName = (n: string) => n.split(" ")[0];
 export const eventWhen = (e: Pick<TeamEvent, "day" | "time">, today: string) => {
@@ -31,6 +32,7 @@ export function TeamCards({ uid, t, today, announcements, events }: { uid: strin
 
   return (
     <>
+      <SponsorRequests t={t} />
       {birthdays.map((m) => m.uid === uid
         ? <MyBirthday key={m.uid} name={me!.name} teamName={t.team?.name ?? "team"} cheers={cheers} />
         : <BirthdayCard key={m.uid} t={t} m={m} today={today} cheered={cheered.includes(m.uid)} />)}

@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RulesTestEnvironment, assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { deleteDoc, doc, getDoc, getDocs, collection, setDoc, updateDoc, writeBatch, Firestore } from "firebase/firestore";
+import { deleteDoc, doc, getDoc, getDocs, collection, query, where, setDoc, updateDoc, writeBatch, Firestore } from "firebase/firestore";
 
 let env: RulesTestEnvironment;
 const T = "team1";
@@ -285,9 +285,12 @@ describe("dashboard status and assignments", () => {
     await assertSucceeds(getDocs(collection(db(OWNER), "teams", T, "status")));
     await assertFails(getDoc(doc(db(TUNDE), "teams", T, "status", ADA)));
   });
-  it("only leaders create and read assignments", async () => {
+  it("assignments: leaders read them all; a member (as a sponsor) reads only their own", async () => {
     await assertSucceeds(setDoc(doc(db(L1), "teams", T, "assignments", "a1"), { by: L1, title: "x" }));
-    await assertFails(setDoc(doc(db(ADA), "teams", T, "assignments", "a2"), { by: ADA, title: "x" }));
+    await assertSucceeds(setDoc(doc(db(ADA), "teams", T, "assignments", "a2"), { by: ADA, title: "x" }));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "assignments", "a3"), { by: L1, title: "x" }));
+    await assertFails(setDoc(doc(db(STRANGER), "teams", T, "assignments", "a4"), { by: STRANGER, title: "x" }));
+    await assertSucceeds(getDoc(doc(db(ADA), "teams", T, "assignments", "a2")));
     await assertFails(getDoc(doc(db(ADA), "teams", T, "assignments", "a1")));
     await assertSucceeds(getDoc(doc(db(L2), "teams", T, "assignments", "a1")));
     await assertFails(deleteDoc(doc(db(L2), "teams", T, "assignments", "a1")));
@@ -396,5 +399,97 @@ describe("handing over the overall leader role", () => {
     const b = writeBatch(f);
     b.update(doc(f, "teams", T), { ownerUid: STRANGER, ownerName: "Someone" });
     await assertFails(b.commit());
+  });
+});
+
+describe("sponsors", () => {
+  const code = (c: string, uid: string) => ({ code: c, kind: "sponsor", teamId: T, uid, createdBy: uid, usedBy: null, expiresAt: null, createdAt: 1 });
+  const makeCode = async (uid: string, c: string) => {
+    const f = db(uid);
+    const b = writeBatch(f);
+    b.set(doc(f, "invites", c), code(c, uid));
+    b.update(doc(f, "teams", T, "members", uid), { sponsorCode: c });
+    await b.commit();
+  };
+  const ask = (uid: string, sponsor: string, via: string) =>
+    updateDoc(doc(db(uid), "teams", T, "members", uid), { sponsorUid: sponsor, sponsorStatus: "pending", sponsorLine: [], sponsorVia: via });
+  const accept = (sponsor: string, uid: string, line: string[]) =>
+    updateDoc(doc(db(sponsor), "teams", T, "members", uid), { sponsorStatus: "accepted", sponsorLine: line });
+  const clear = (as: string, uid: string) =>
+    updateDoc(doc(db(as), "teams", T, "members", uid), { sponsorUid: null, sponsorStatus: null, sponsorLine: [], sponsorVia: null });
+  const tasksOf = (as: string, uid: string) => getDocs(collection(db(as), "users", uid, "tasks"));
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "teams", T, "status", ADA), { officeId: O1, day: "2026-12-25" });
+    });
+  });
+
+  it("a sponsor code is your own", async () => {
+    await assertSucceeds(makeCode(TUNDE, "TUND-0001"));
+    await assertFails(setDoc(doc(db(TUNDE), "invites", "FAKE-0001"), code("FAKE-0001", OWNER)));
+    await assertFails(setDoc(doc(db(STRANGER), "invites", "FAKE-0002"), code("FAKE-0002", STRANGER)));
+  });
+
+  it("asking, accepting, and what a sponsor can then do", async () => {
+    await makeCode(TUNDE, "TUND-0001");
+    await makeCode(L2, "LEAD-0002");
+    await assertFails(tasksOf(TUNDE, ADA));
+    await assertFails(ask(ADA, TUNDE, "LEAD-0002")); // someone else's code
+    await assertSucceeds(ask(ADA, TUNDE, "TUND-0001"));
+    await assertFails(tasksOf(TUNDE, ADA)); // not until accepted
+    await assertFails(updateDoc(doc(db(ADA), "teams", T, "members", ADA), { sponsorStatus: "accepted", sponsorLine: [TUNDE] }));
+    await assertFails(accept(TUNDE, ADA, [TUNDE, OWNER])); // wrong line
+    await assertSucceeds(accept(TUNDE, ADA, [TUNDE]));
+
+    await assertSucceeds(tasksOf(TUNDE, ADA));
+    await assertSucceeds(getDoc(doc(db(TUNDE), "teams", T, "status", ADA)));
+    await assertSucceeds(getDoc(doc(db(TUNDE), "teams", T, "members", ADA, "private", "contact")));
+    await assertSucceeds(setDoc(doc(db(TUNDE), "users", ADA, "tasks", "s1"), { title: "Call 3 prospects", assignedBy: "a1", by: TUNDE, teamId: T, fromLabel: "Tunde Okafor (Sponsor)" }));
+    await assertSucceeds(setDoc(doc(db(TUNDE), "teams", T, "assignments", "a1"), { kind: "task", title: "Call 3 prospects", by: TUNDE, recipients: [ADA] }));
+    await assertSucceeds(getDocs(query(collection(db(TUNDE), "teams", T, "assignments"), where("by", "==", TUNDE))));
+    await assertFails(getDocs(collection(db(TUNDE), "teams", T, "assignments")));
+    await assertSucceeds(deleteDoc(doc(db(TUNDE), "users", ADA, "tasks", "s1")));
+    await assertFails(tasksOf(L2, ADA)); // not in the line (yet)
+
+    // Fixed once accepted: the member can't drop or change it; only the owner can.
+    await assertFails(clear(ADA, ADA));
+    await assertFails(ask(ADA, L2, "LEAD-0002"));
+    await assertFails(clear(TUNDE, ADA));
+  });
+
+  it("the whole line above sees a member, lines can't loop, and the owner can change it", async () => {
+    await makeCode(TUNDE, "TUND-0001");
+    await makeCode(L2, "LEAD-0002");
+    await makeCode(ADA, "ADAB-0003");
+    await ask(ADA, TUNDE, "TUND-0001");
+    await accept(TUNDE, ADA, [TUNDE]);
+    await ask(TUNDE, L2, "LEAD-0002");
+    await assertSucceeds(accept(L2, TUNDE, [L2]));
+
+    // Ada's line catches up with Tunde's new sponsor; anyone can do it, but only with the true line.
+    await assertFails(updateDoc(doc(db(ADA), "teams", T, "members", ADA), { sponsorLine: [TUNDE, OWNER] }));
+    await assertSucceeds(updateDoc(doc(db(ADA), "teams", T, "members", ADA), { sponsorLine: [TUNDE, L2] }));
+    await assertSucceeds(tasksOf(L2, ADA)); // the sponsor's sponsor
+    await assertFails(tasksOf(ADA, TUNDE)); // not the other way round
+
+    // No loops: L2 can't ask Ada (who is below L2) to be their sponsor.
+    await assertFails(ask(L2, ADA, "ADAB-0003"));
+
+    // The owner can change or remove a sponsor.
+    await assertFails(updateDoc(doc(db(STRANGER), "teams", T, "members", ADA), { sponsorUid: null }));
+    await assertSucceeds(updateDoc(doc(db(OWNER), "teams", T, "members", ADA), { sponsorUid: L2, sponsorStatus: "accepted", sponsorLine: [L2], sponsorVia: null }));
+    await assertFails(tasksOf(TUNDE, ADA));
+    await assertSucceeds(clear(OWNER, ADA));
+    await assertFails(tasksOf(L2, ADA));
+  });
+
+  it("someone whose sponsor left the team can let go of them", async () => {
+    await makeCode(L2, "LEAD-0002");
+    await ask(TUNDE, L2, "LEAD-0002");
+    await accept(L2, TUNDE, [L2]);
+    await assertFails(clear(TUNDE, TUNDE));
+    await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), "teams", T, "members", L2)));
+    await assertSucceeds(clear(TUNDE, TUNDE));
   });
 });

@@ -12,6 +12,7 @@ import { News } from "./News";
 import { Report } from "./Report";
 import { parseDay } from "../../logic";
 import { Leaderboard } from "./Leaderboard";
+import { SponsorAdmin, SponsorView, useMyPeople } from "./Sponsor";
 import { Announcement, TeamEvent } from "../../team";
 
 /** The Team tab: shown to the overall team leader and the office team leaders. */
@@ -24,7 +25,8 @@ export function TeamView({ uid, t, today, announcements, events }: { uid: string
   const office = mine.find((o) => o.id === officeId) ?? mine[0];
   const [open, setOpen] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [section, setSection] = useState<"today" | "assigned" | "news" | "members">("today");
+  const [section, setSection] = useState<"today" | "assigned" | "news" | "members" | "people">("today");
+  const myPeople = useMyPeople(t);
   const [person, setPerson] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [report, setReport] = useState(false);
@@ -49,6 +51,7 @@ export function TeamView({ uid, t, today, announcements, events }: { uid: string
       <button className={section === "today" ? "on" : ""} onClick={() => setSection("today")}>Today</button>
       <button className={section === "assigned" ? "on" : ""} onClick={() => setSection("assigned")}>Assigned</button>
       <button className={section === "news" ? "on" : ""} onClick={() => setSection("news")}>News</button>
+      {myPeople.length > 0 && <button className={section === "people" ? "on" : ""} onClick={() => setSection("people")}>People</button>}
       <button className={section === "members" ? "on" : ""} onClick={() => setSection("members")}>
         Members{pending.length > 0 && <span className="dot inline-dot">{pending.length}</span>}
       </button>
@@ -70,6 +73,7 @@ export function TeamView({ uid, t, today, announcements, events }: { uid: string
       </div>
     );
   }
+  if (section === "people" && myPeople.length > 0) return <SponsorView t={t} today={today} header={sectionTabs} />;
   if (section === "news") {
     return (
       <div className="settings team">
@@ -179,6 +183,7 @@ function MemberRow({ m, t, me, owner, open, onToggle }: { m: Member; t: TeamStat
       {open && (
         <div className="member-body">
           <div className="muted small">
+            <SponsorAdmin t={t} m={m} />
             Free day: {FREE_DAYS.find((f) => f.id === m.freeDay)?.label}
             {m.birthday ? ` · Birthday: ${birthdayLabel(m.birthday)}` : ""}
             {` · Joined ${new Date(m.joinedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`}
@@ -205,7 +210,7 @@ function MemberRow({ m, t, me, owner, open, onToggle }: { m: Member; t: TeamStat
               </select>
             )}
             {canRemove && (
-              <button className="danger" disabled={busy} onClick={() => { if (confirm(`Remove ${m.name} from the team? Leaders will no longer see their lists. Their own tasks stay with them.`)) act(() => removeMember(team.id, m.uid)); }}>
+              <button className="danger" disabled={busy} onClick={() => { if (confirm(`Remove ${m.name} from the team? Leaders will no longer see their lists. Their own tasks stay with them.`)) act(() => removeMember(team.id, m.uid, t.members)); }}>
                 Remove
               </button>
             )}

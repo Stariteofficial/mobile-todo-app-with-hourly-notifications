@@ -285,3 +285,9 @@ the app isn't opened. Mr. Alalade can change the check-in deadline in team setti
 4. **Team extras:** announcements, the Upcoming list, birthdays and the weekly leaderboard.
 5. **Admin + later:** managing members (change office, make someone a leader, remove someone), team settings,
    the weekly spreadsheet report; later, instant notifications, the nudge button, the Play Store and iPhone.
+6. **Sponsors (added after Phase 5):** each member can add one sponsor with the sponsor's personal code; nothing is
+   shared until the sponsor accepts. The sponsor, and everyone above them in the line, then sees the member's day,
+   goals and history, can send them tasks and weekly goals ("From … (Sponsor)"), sees their WhatsApp number and
+   has them in a weekly report. There are no switches to turn this off. Once accepted, only the overall team leader
+   can change or remove a sponsor (Team → Members). Sponsors who aren't leaders get a Team tab with "My people";
+   leaders who sponsor get a People section.

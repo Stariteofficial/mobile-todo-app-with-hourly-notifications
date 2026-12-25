@@ -5,7 +5,8 @@ rules_version = '2';
 // Personal data lives under users/{uid}. Teams live under teams/{teamId}, with
 //   offices/{officeId}                 name, leaderTitle, memberCode
 //   members/{uid}                      name, officeId, role (owner | leader | member), status (pending | active), ...
-//   members/{uid}/private/contact      whatsapp (leaders; the whole team on the member's birthday)
+//   members/{uid}/private/contact      whatsapp (leaders, sponsors; the whole team on the member's birthday)
+//   invites/{code} kind 'sponsor'      a member's personal sponsor code (uid = the sponsor)
 // and invites/{code} holds invite codes (office member codes, and one-time leader codes).
 //
 // Who can do what:
@@ -57,6 +58,38 @@ service cloud.firestore {
       return b is string && bm == now.month()
         && (bd == now.day() || (bm == 2 && bd == 29 && now.day() == 28 && now.year() % 4 != 0));
     }
+    // ---------- Sponsors ----------
+    // A member's sponsorLine lists everyone above them: their sponsor, their sponsor's sponsor, and so on.
+    // Everyone in that line sees the member's day and goals, can give them tasks and goals, and sees their number.
+    function sponsorsMember(t, uid) {
+      return activeMember(t, me()) && activeMember(t, uid)
+        && me() in get(memberPath(t, uid)).data.get('sponsorLine', []);
+    }
+    function sponsorsUser(uid) {
+      let ptr = /databases/$(database)/documents/users/$(uid)/meta/team;
+      return exists(ptr) && sponsorsMember(get(ptr).data.teamId, uid);
+    }
+    function noSponsor(d) {
+      return d.get('sponsorUid', null) == null && d.get('sponsorStatus', null) == null
+        && d.get('sponsorLine', []) == [] && d.get('sponsorVia', null) == null;
+    }
+    // The line a member record must have: none until the sponsor accepts, then the sponsor followed by the
+    // sponsor's own line (as it stands after this write). A member can never be in their own line.
+    function validLine(t, uid, d) {
+      return d.get('sponsorStatus', null) != 'accepted'
+        ? d.get('sponsorLine', []) == []
+        : (d.sponsorUid is string && existsAfter(memberPath(t, d.sponsorUid))
+          && d.sponsorLine == [d.sponsorUid].concat(getAfter(memberPath(t, d.sponsorUid)).data.get('sponsorLine', []))
+          && !(uid in d.sponsorLine) && d.sponsorLine.size() <= 100);
+    }
+    // A sponsor code that belongs to this sponsor in this team.
+    function sponsorCodeOf(code, t, sponsor) {
+      let p = /databases/$(database)/documents/invites/$(code);
+      return code is string && existsAfter(p) && getAfter(p).data.kind == 'sponsor'
+        && getAfter(p).data.teamId == t && getAfter(p).data.uid == sponsor;
+    }
+    function sponsorFields() { return ['sponsorUid', 'sponsorStatus', 'sponsorLine', 'sponsorVia']; }
+
     function leadsMember(t, uid) {
       return activeMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId);
     }
@@ -85,7 +118,7 @@ service cloud.firestore {
     // ---------- Personal data ----------
     // Your own data is yours. Your team leaders can read it, and add tasks and weekly goals to it.
     match /users/{uid}/{coll}/{id} {
-      allow read: if signedIn() && (me() == uid || leadsUser(uid));
+      allow read: if signedIn() && (me() == uid || leadsUser(uid) || sponsorsUser(uid));
       allow write: if signedIn() && me() == uid && !(coll in ['tasks', 'goals']);
     }
 
@@ -95,11 +128,13 @@ service cloud.firestore {
     function tickOnly(fields) { return changes().hasOnly(fields); }
     function leaderAssigns(uid) {
       let d = request.resource.data;
-      return assigned(d) && d.by == me() && d.teamId is string && validName(d.fromLabel) && leadsMember(d.teamId, uid);
+      return assigned(d) && d.by == me() && d.teamId is string && validName(d.fromLabel)
+        && (leadsMember(d.teamId, uid) || sponsorsMember(d.teamId, uid));
     }
     function leaderUnassigns(uid) {
-      return assigned(resource.data) && leadsMember(resource.data.teamId, uid)
-        && (resource.data.by == me() || isOwner(resource.data.teamId));
+      return assigned(resource.data)
+        && ((leadsMember(resource.data.teamId, uid) && (resource.data.by == me() || isOwner(resource.data.teamId)))
+          || (sponsorsMember(resource.data.teamId, uid) && resource.data.by == me()));
     }
     match /users/{uid}/tasks/{id} {
       allow create: if signedIn() && ((me() == uid && !assigned(request.resource.data)) || leaderAssigns(uid));
@@ -140,7 +175,7 @@ service cloud.firestore {
 
       // Each member's check-in status today (for the dashboard), written by the member.
       match /status/{uid} {
-        allow read: if signedIn() && (me() == uid || leadsOffice(t, resource.data.officeId));
+        allow read: if signedIn() && (me() == uid || leadsOffice(t, resource.data.officeId) || sponsorsMember(t, uid));
         allow write: if signedIn() && me() == uid && activeMember(t, uid)
           && request.resource.data.officeId == get(memberPath(t, uid)).data.officeId;
         allow delete: if signedIn() && isMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId);
@@ -148,8 +183,9 @@ service cloud.firestore {
 
       // Tasks and goals a leader assigned, so leaders can follow them up.
       match /assignments/{a} {
-        allow read: if signedIn() && isLeaderIn(t);
-        allow create: if signedIn() && isLeaderIn(t) && request.resource.data.by == me();
+        // Leaders read them all; a sponsor reads their own.
+        allow read: if signedIn() && (isLeaderIn(t) || (activeMember(t, me()) && resource.data.by == me()));
+        allow create: if signedIn() && activeMember(t, me()) && request.resource.data.by == me();
         allow delete: if signedIn() && (resource.data.by == me() || isOwner(t));
       }
 
@@ -216,6 +252,36 @@ service cloud.firestore {
         allow update: if signedIn() && (
           // Yourself: your profile only.
           (me() == uid && changes().hasOnly(['name', 'freeDay', 'birthday']) && validProfile(request.resource.data))
+          // Yourself: note your own sponsor code.
+          || (me() == uid && changes().hasOnly(['sponsorCode']) && sponsorCodeOf(request.resource.data.sponsorCode, t, uid))
+          // Yourself: ask someone to be your sponsor, with their sponsor code. Waits for them to accept.
+          || (me() == uid && resource.data.status == 'active' && resource.data.get('sponsorUid', null) == null
+            && changes().hasOnly(sponsorFields())
+            && request.resource.data.sponsorStatus == 'pending' && request.resource.data.sponsorLine == []
+            && request.resource.data.sponsorUid != uid && activeMember(t, request.resource.data.sponsorUid)
+            && sponsorCodeOf(request.resource.data.sponsorVia, t, request.resource.data.sponsorUid)
+            && !(uid in get(memberPath(t, request.resource.data.sponsorUid)).data.get('sponsorLine', [])))
+          // Yourself: withdraw a request that hasn't been accepted yet.
+          || (me() == uid && resource.data.get('sponsorStatus', null) == 'pending'
+            && changes().hasOnly(sponsorFields()) && noSponsor(request.resource.data))
+          // The person asked: accept (joining the line above) or decline. After that, only the owner changes it.
+          || (resource.data.get('sponsorUid', null) == me() && resource.data.get('sponsorStatus', null) == 'pending'
+            && changes().hasOnly(sponsorFields())
+            && ((request.resource.data.sponsorStatus == 'accepted' && request.resource.data.sponsorUid == me()
+                && request.resource.data.sponsorVia == resource.data.sponsorVia && validLine(t, uid, request.resource.data))
+              || noSponsor(request.resource.data)))
+          // The owner: set, change or remove anyone's sponsor.
+          || (isOwner(t) && changes().hasOnly(sponsorFields())
+            && (noSponsor(request.resource.data)
+              || (request.resource.data.sponsorStatus == 'accepted' && request.resource.data.sponsorUid != uid
+                && activeMember(t, request.resource.data.sponsorUid) && validLine(t, uid, request.resource.data))))
+          // Any active member: bring a line up to date after someone above changed (checked against the records).
+          || (activeMember(t, me()) && resource.data.get('sponsorStatus', null) == 'accepted'
+            && changes().hasOnly(['sponsorLine']) && validLine(t, uid, request.resource.data))
+          // Any active member: let go of a sponsor who has left the team.
+          || (activeMember(t, me()) && resource.data.get('sponsorUid', null) is string
+            && !activeMember(t, resource.data.sponsorUid)
+            && changes().hasOnly(sponsorFields()) && noSponsor(request.resource.data))
           // An office's leader (or the owner): approve a member of that office.
           || (resource.data.role == 'member' && leadsOffice(t, resource.data.officeId)
             && changes().hasOnly(['status', 'joinedAt']) && request.resource.data.status == 'active')
@@ -246,7 +312,7 @@ service cloud.firestore {
         // the rest of the team can too, so "Wish on WhatsApp" opens their chat.
         match /private/{d} {
           allow read, write: if signedIn() && me() == uid;
-          allow read: if signedIn() && leadsMember(t, uid);
+          allow read: if signedIn() && (leadsMember(t, uid) || sponsorsMember(t, uid));
           allow read: if signedIn() && d == 'contact' && activeMember(t, me()) && activeMember(t, uid) && birthdayToday(t, uid);
           // Removed or declined: the leader who removes them clears it too.
           allow delete: if signedIn() && isMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId);
@@ -279,6 +345,9 @@ service cloud.firestore {
             && leadsOfficeAfter(request.resource.data.teamId, request.resource.data.officeId))
           || (request.resource.data.kind == 'leader' && request.resource.data.expiresAt is int
             && isOwnerAfter(request.resource.data.teamId))
+          // Your own sponsor code.
+          || (request.resource.data.kind == 'sponsor' && request.resource.data.uid == me()
+            && activeMember(request.resource.data.teamId, me()))
         );
       // Claiming a one-time leader invite: once, before it expires.
       allow update: if signedIn() && resource.data.kind == 'leader' && resource.data.usedBy == null
@@ -286,6 +355,7 @@ service cloud.firestore {
         && changes().hasOnly(['usedBy']) && request.resource.data.usedBy == me();
       allow delete: if signedIn() && (
         (resource.data.kind == 'member' && leadsOffice(resource.data.teamId, resource.data.officeId))
+        || (resource.data.kind == 'sponsor' && resource.data.uid == me())
         || isOwner(resource.data.teamId)
       );
     }

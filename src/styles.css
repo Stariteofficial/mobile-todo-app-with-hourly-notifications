@@ -448,3 +448,15 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
   border: 1px solid #25d36655; background: #25d3661a; color: #128c4a;
 }
 [role="button"].row { cursor: pointer; }
+
+/* Sponsors */
+.sponsor-code { font-size: 22px; font-weight: 700; letter-spacing: 0.08em; color: var(--accent); margin: 4px 0; user-select: all; }
+.sponsor-add input { display: block; width: 100%; margin: 8px 0 6px; text-transform: uppercase; }
+.sponsor-add { flex-wrap: wrap; }
+.sponsor-ask { border-left: 4px solid var(--accent); }
+.sponsor-admin { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.sponsor-admin.editing { flex-direction: column; align-items: stretch; gap: 6px; background: var(--bg); padding: 10px; border-radius: 10px; }
+.sponsor-admin select { display: block; width: 100%; margin-top: 4px; }
+.sponsor-admin .inline { justify-content: flex-end; }
+.people-title { margin-top: 0; }
+.pad-x { margin: 0 14px 10px; }

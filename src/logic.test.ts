@@ -322,3 +322,31 @@ describe("waNumber", () => {
     expect(waNumber("+44 7700 900123")).toBe("447700900123");
   });
 });
+
+import { downlineOf, expectedLine, lineUpdates } from "./logic";
+describe("sponsor lines", () => {
+  const n = (uid: string, sponsorUid: string | null, sponsorLine: string[], sponsorStatus: "accepted" | "pending" | null = sponsorUid ? "accepted" : null) =>
+    ({ uid, status: "active", sponsorUid, sponsorLine, sponsorStatus });
+  // Joy sponsors Ada; Ada sponsors Bisi and Kemi; Kemi sponsors Sam. Tunde asked Ada (pending).
+  const all = [n("joy", null, []), n("ada", "joy", ["joy"]), n("bisi", "ada", ["ada", "joy"]), n("kemi", "ada", ["ada", "joy"]),
+    n("sam", "kemi", ["kemi", "ada", "joy"]), n("tunde", "ada", [], "pending")];
+  it("expected line follows the accepted sponsor", () => {
+    expect(expectedLine(all[4], all)).toEqual(["kemi", "ada", "joy"]);
+    expect(expectedLine(all[5], all)).toEqual([]);
+  });
+  it("downline lists everyone below, by level", () => {
+    expect(downlineOf("joy", all)).toEqual([{ uid: "ada", level: 1 }, { uid: "bisi", level: 2 }, { uid: "kemi", level: 2 }, { uid: "sam", level: 3 }]);
+    expect(downlineOf("kemi", all)).toEqual([{ uid: "sam", level: 1 }]);
+  });
+  it("line updates run top down after a change above", () => {
+    // Joy gets a sponsor, Lola: Ada's line and everyone below change.
+    const after = all.map((m) => (m.uid === "joy" ? n("joy", "lola", ["lola"]) : m));
+    expect(lineUpdates("joy", ["lola"], after)).toEqual([
+      { uid: "ada", line: ["joy", "lola"] },
+      { uid: "bisi", line: ["ada", "joy", "lola"] },
+      { uid: "kemi", line: ["ada", "joy", "lola"] },
+      { uid: "sam", line: ["kemi", "ada", "joy", "lola"] },
+    ]);
+    expect(lineUpdates("joy", [], all)).toEqual([]);
+  });
+});

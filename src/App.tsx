@@ -16,7 +16,8 @@ import { HistoryView } from "./components/HistoryView";
 import { SettingsView } from "./components/SettingsView";
 import { HistoryIcon, SettingsIcon, TeamIcon, TodayIcon, WeekIcon } from "./components/Icons";
 import { TeamView } from "./components/team/TeamView";
-import { isLeader, officesLedBy, saveBoard, saveStatus, useAnnouncements, useEvents, useOnBoard, useTeam } from "./team";
+import { healMySponsor, isLeader, officesLedBy, saveBoard, saveStatus, useAnnouncements, useEvents, useOnBoard, useTeam } from "./team";
+import { SponsorView, useMyPeople } from "./components/team/Sponsor";
 import { TeamCards } from "./components/team/TeamCards";
 import { Leaderboard } from "./components/team/Leaderboard";
 
@@ -55,14 +56,20 @@ function Main({ user }: { user: User }) {
   const events = useEvents(team.teamId, team.me);
   const onBoard = useOnBoard(team.teamId, uid);
   const leader = isLeader(team.me);
+  // Sponsors who aren't leaders get a Team tab with just the people they sponsor.
+  const sponsor = useMyPeople(team).length > 0;
+  const teamTab = leader || sponsor;
+  // Keep your own sponsor link up to date (a sponsor who left, or a change above you).
+  const sponsorKey = team.me ? `${team.me.sponsorUid}|${team.me.sponsorStatus}|${(team.me.sponsorLine ?? []).join(",")}|${team.members.map((m) => `${m.uid}:${m.status}:${(m.sponsorLine ?? []).join(",")}`).join(";")}` : "";
+  useEffect(() => { healMySponsor(team); }, [sponsorKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const led = officesLedBy(team.me, team.offices).map((o) => o.id);
   const waiting = leader ? team.members.filter((m) => m.status === "pending" && led.includes(m.officeId ?? "")).length : 0;
   // Opened from a team invite link: go straight to Settings → Team.
   const [weekMode, setWeekMode] = useState<"week" | "twelve">("week");
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(PENDING_JOIN) ? "settings" : "today"));
-  const tabs: Tab[] = leader ? ["today", "week", "team", "history", "settings"] : ["today", "week", "history", "settings"];
+  const tabs: Tab[] = teamTab ? ["today", "week", "team", "history", "settings"] : ["today", "week", "history", "settings"];
   // Lost the leader role while on the Team tab.
-  useEffect(() => { if (tab === "team" && team.loaded && !leader) setTab("today"); }, [tab, team.loaded, leader]);
+  useEffect(() => { if (tab === "team" && team.loaded && !teamTab) setTab("today"); }, [tab, team.loaded, teamTab]);
   // Bumped when the quotes setting changes, so the widgets get updated.
   const [prefs, setPrefs] = useState(0);
   useEffect(() => {
@@ -193,6 +200,7 @@ function Main({ user }: { user: User }) {
         )}
         {tab === "week" && <WeekView uid={uid} goals={data.goals} week={week} settings={data.settings} today={today} mode={weekMode} setMode={setWeekMode} />}
         {tab === "team" && leader && <TeamView uid={uid} t={team} today={today} announcements={announcements} events={events} />}
+        {tab === "team" && !leader && sponsor && <SponsorView t={team} today={today} header={<h2 className="people-title">My people</h2>} />}
         {tab === "history" && <HistoryView tasks={data.tasks} goals={data.goals} stats={data.stats} today={today} streak={streak}
           team={tStreak ? { streak: tStreak, badges, onTime: onTime!, deadline, freeDay, joinedDay } : null}
           extra={inOffice ? <Leaderboard t={team} uid={uid} today={today} onBoard={onBoard} onJoin={joinBoard} /> : null} />}

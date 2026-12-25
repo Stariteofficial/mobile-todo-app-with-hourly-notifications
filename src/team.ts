@@ -5,7 +5,7 @@ import {
   CollectionReference, DocumentReference, DocumentSnapshot, Query, QuerySnapshot, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query,
   setDoc, updateDoc, where, writeBatch,
 } from "firebase/firestore";
-import { BoardEntry, MemberStatus, waNumber } from "./logic";
+import { BoardEntry, MemberStatus, expectedLine, lineUpdates, sameLine, waNumber } from "./logic";
 import { db } from "./firebase";
 import { firebaseConfig } from "./firebase-config";
 
@@ -45,11 +45,19 @@ export interface Member {
   birthday: string | null;
   invite: string | null;
   joinedAt: number;
+  /** Your own sponsor code (people you sponsor type it in). */
+  sponsorCode?: string;
+  /** Your sponsor: asked (pending) until they accept. Once accepted, only the owner changes it. */
+  sponsorUid?: string | null;
+  sponsorStatus?: "pending" | "accepted" | null;
+  /** Everyone above you: your sponsor, their sponsor, and so on. They can all see your day. */
+  sponsorLine?: string[];
+  sponsorVia?: string | null;
 }
 
 export interface Invite {
   code: string;
-  kind: "member" | "leader";
+  kind: "member" | "leader" | "sponsor";
   teamId: string;
   teamName: string;
   ownerName: string;
@@ -286,7 +294,7 @@ export async function createLeaderInvite(uid: string, team: Team, office: Office
 
 // ---------- Joining ----------
 
-export type LookupResult = { ok: true; invite: Invite } | { ok: false; reason: "notFound" | "used" | "expired" };
+export type LookupResult = { ok: true; invite: Invite } | { ok: false; reason: "notFound" | "used" | "expired" | "sponsor" };
 
 export async function lookupInvite(code: string): Promise<LookupResult> {
   const c = normalizeCode(code);
@@ -294,6 +302,7 @@ export async function lookupInvite(code: string): Promise<LookupResult> {
   const s = await getDoc(inviteRef(c));
   if (!s.exists()) return { ok: false, reason: "notFound" };
   const invite = s.data() as Invite;
+  if (invite.kind === "sponsor") return { ok: false, reason: "sponsor" };
   if (invite.kind === "leader" && invite.usedBy) return { ok: false, reason: "used" };
   if (invite.expiresAt && invite.expiresAt < Date.now()) return { ok: false, reason: "expired" };
   return { ok: true, invite };
@@ -315,7 +324,8 @@ export async function joinTeam(uid: string, invite: Invite, p: Profile) {
 }
 
 /** Leave the team (or cancel a request). Your own tasks and history stay yours. */
-export async function leaveTeam(uid: string, teamId: string) {
+export async function leaveTeam(uid: string, teamId: string, sponsorCode?: string) {
+  if (sponsorCode) await deleteDoc(inviteRef(sponsorCode)).catch(() => {});
   await deleteDoc(contactRef(teamId, uid)).catch(() => {});
   await deleteDoc(doc(db, "teams", teamId, "board", uid)).catch(() => {});
   await deleteDoc(doc(db, "teams", teamId, "status", uid)).catch(() => {});
@@ -353,11 +363,16 @@ export function approve(teamId: string, uid: string) {
 }
 
 /** Decline a request or remove a member. */
-export async function removeMember(teamId: string, uid: string) {
+export async function removeMember(teamId: string, uid: string, members: Member[] = []) {
   await deleteDoc(contactRef(teamId, uid)).catch(() => {});
   await deleteDoc(doc(db, "teams", teamId, "board", uid)).catch(() => {});
   await deleteDoc(statusRef(teamId, uid)).catch(() => {});
   await deleteDoc(memberRef(teamId, uid));
+  // The people they sponsored no longer have a sponsor (the owner can give them a new one).
+  for (const m of members.filter((x) => x.sponsorUid === uid)) {
+    await updateDoc(memberRef(teamId, m.uid), NO_SPONSOR).catch(() => {});
+    await fixLinesBelow(teamId, m.uid, [], members.filter((x) => x.uid !== uid).map((x) => (x.uid === m.uid ? { ...x, ...NO_SPONSOR } : x)));
+  }
 }
 
 /** Owner only: make someone an office's team leader or a member, or move them to another office. */
@@ -515,13 +530,15 @@ export async function unassign(teamId: string, a: Assignment) {
   await deleteDoc(doc(db, "teams", teamId, "assignments", a.id));
 }
 
-export function useAssignments(teamId: string | null, leads: boolean): Assignment[] {
+/** Leaders get every assignment; anyone else (a sponsor) gets the ones they made. */
+export function useAssignments(teamId: string | null, leads: boolean, uid?: string): Assignment[] {
   const [list, setList] = useState<Assignment[]>([]);
   useEffect(() => {
-    if (!teamId || !leads) return;
-    return listenQuery(query(collection(db, "teams", teamId, "assignments")), (s) =>
+    if (!teamId || (!leads && !uid)) return;
+    const col = collection(db, "teams", teamId, "assignments");
+    return listenQuery(leads ? query(col) : query(col, where("by", "==", uid)), (s) =>
       setList(s.docs.map((d) => ({ ...(d.data() as Omit<Assignment, "id">), id: d.id })).sort((a, b) => b.createdAt - a.createdAt)));
-  }, [teamId, leads]);
+  }, [teamId, leads, uid]);
   return list;
 }
 
@@ -684,4 +701,105 @@ export async function handOver(teamId: string, me: Member, to: Member, newOwnerN
   b.update(memberRef(teamId, to.uid), { role: "owner", officeId: null });
   b.update(memberRef(teamId, me.uid), { role: myRole, officeId: myOfficeId });
   await b.commit();
+}
+
+// ---------- Sponsors ----------
+
+const NO_SPONSOR = { sponsorUid: null, sponsorStatus: null, sponsorLine: [], sponsorVia: null };
+
+/** Your sponsor code, made the first time you ask for it. */
+export async function mySponsorCode(teamId: string, me: Member): Promise<string> {
+  if (me.sponsorCode) return me.sponsorCode;
+  for (let i = 0; i < 3; i++) {
+    const code = newCode();
+    if ((await getDoc(inviteRef(code)).catch(() => null))?.exists()) continue;
+    const b = writeBatch(db);
+    b.set(inviteRef(code), { code, kind: "sponsor", teamId, uid: me.uid, createdBy: me.uid, usedBy: null, expiresAt: null, createdAt: Date.now() });
+    b.update(memberRef(teamId, me.uid), { sponsorCode: code });
+    await b.commit();
+    return code;
+  }
+  throw new Error("Couldn't make a code. Try again.");
+}
+
+export function sponsorCodeText(teamName: string, name: string, code: string) {
+  return `Add me as your sponsor in LumiTrack 🤝\n\nOpen LumiTrack → Settings → My sponsor, and enter my code: ${code}\n\n— ${name}, ${teamName}`;
+}
+
+/** Ask the owner of a sponsor code to be your sponsor. Returns an error to show, or null when asked. */
+export async function askSponsor(t: TeamState, input: string): Promise<string | null> {
+  const me = t.me!;
+  const code = normalizeCode(input);
+  if (code.length < 9) return "Type the sponsor code your sponsor gave you.";
+  const s = await getDoc(inviteRef(code)).catch(() => null);
+  const inv = s?.exists() ? (s.data() as { kind: string; teamId: string; uid: string }) : null;
+  if (!inv || inv.kind !== "sponsor") return "That code isn't a sponsor code. Check it with your sponsor.";
+  if (inv.teamId !== t.teamId) return "That code is for a different team.";
+  if (inv.uid === me.uid) return "That's your own code. Ask your sponsor for theirs.";
+  const sponsor = t.members.find((m) => m.uid === inv.uid && m.status === "active");
+  if (!sponsor) return "That person is no longer in the team.";
+  if ((sponsor.sponsorLine ?? []).includes(me.uid)) return `${sponsor.name} is someone you sponsor (or in your line), so they can't be your sponsor.`;
+  await updateDoc(memberRef(t.teamId!, me.uid), { sponsorUid: sponsor.uid, sponsorStatus: "pending", sponsorLine: [], sponsorVia: code });
+  return null;
+}
+
+/** Withdraw a request that hasn't been accepted (or decline one, as the person asked). */
+export function cancelSponsor(teamId: string, uid: string) {
+  return updateDoc(memberRef(teamId, uid), NO_SPONSOR);
+}
+
+/** Accept someone's request: you (and everyone above you) can then see their day. */
+export async function acceptSponsee(t: TeamState, m: Member) {
+  const me = t.me!;
+  const line = [me.uid, ...(me.sponsorLine ?? [])];
+  await updateDoc(memberRef(t.teamId!, m.uid), { sponsorStatus: "accepted", sponsorLine: line });
+  await fixLinesBelow(t.teamId!, m.uid, line, t.members.map((x) => (x.uid === m.uid ? { ...x, sponsorStatus: "accepted" as const, sponsorLine: line } : x)));
+}
+
+/** The owner: give someone a sponsor, change it, or remove it (sponsorUid null). */
+export async function setSponsor(t: TeamState, m: Member, sponsorUid: string | null) {
+  const s = sponsorUid ? t.members.find((x) => x.uid === sponsorUid) : null;
+  const patch = s
+    ? { sponsorUid: s.uid, sponsorStatus: "accepted" as const, sponsorLine: [s.uid, ...(s.sponsorLine ?? [])], sponsorVia: null }
+    : NO_SPONSOR;
+  await updateDoc(memberRef(t.teamId!, m.uid), patch);
+  await fixLinesBelow(t.teamId!, m.uid, patch.sponsorLine, t.members.map((x) => (x.uid === m.uid ? { ...x, ...patch } : x)));
+}
+
+/** Brings the lines of everyone below `root` up to date, top down (each write is checked on its own). */
+async function fixLinesBelow(teamId: string, root: string, rootLine: string[], members: Member[]) {
+  for (const u of lineUpdates(root, rootLine, members)) {
+    await updateDoc(memberRef(teamId, u.uid), { sponsorLine: u.line }).catch(() => {});
+  }
+}
+
+/**
+ * Keeps your own sponsor link healthy when you open the app: lets go of a sponsor who left the team,
+ * and catches your line up if someone above you changed.
+ */
+export async function healMySponsor(t: TeamState) {
+  const me = t.me;
+  if (!me || me.status !== "active" || !t.teamId || !t.members.length) return;
+  if (me.sponsorUid && !t.members.some((x) => x.uid === me.sponsorUid && x.status === "active")) {
+    await updateDoc(memberRef(t.teamId, me.uid), NO_SPONSOR).catch(() => {});
+    return;
+  }
+  const want = expectedLine(me, t.members);
+  if (me.sponsorStatus === "accepted" && !sameLine(me.sponsorLine, want)) {
+    await updateDoc(memberRef(t.teamId, me.uid), { sponsorLine: want }).catch(() => {});
+  }
+}
+
+/** Each person's check-in status, one listener per person (for the people you sponsor). */
+export function useStatusesOf(teamId: string | null, uids: string[]): Record<string, MemberStatus> {
+  const [out, setOut] = useState<Record<string, MemberStatus>>({});
+  const key = uids.join(",");
+  useEffect(() => {
+    setOut({});
+    if (!teamId || !key) return;
+    const subs = key.split(",").map((uid) => listen(statusRef(teamId, uid), (s) =>
+      setOut((o) => { const n = { ...o }; if (s.exists()) n[uid] = s.data() as MemberStatus; else delete n[uid]; return n; })));
+    return () => subs.forEach((u) => u());
+  }, [teamId, key]);
+  return out;
 }

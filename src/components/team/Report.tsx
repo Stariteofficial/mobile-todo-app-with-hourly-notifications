@@ -14,7 +14,8 @@ const sum = (rows: Row[]): WeekNumbers => rows.reduce((a, { n }) => {
 }, { ...ZERO });
 
 /** Team tab → Weekly report: each member's week, for one office or all of them, downloadable as a spreadsheet. */
-export function Report({ t, today, statuses, onBack }: { t: TeamState; today: string; statuses: Record<string, MemberStatus>; onBack: () => void }) {
+/** `sponsees`: a sponsor's report on the people below them, in place of an office. */
+export function Report({ t, today, statuses, onBack, sponsees }: { t: TeamState; today: string; statuses: Record<string, MemberStatus>; onBack: () => void; sponsees?: Member[] }) {
   const me = t.me!;
   const owner = me.role === "owner";
   const mine = officesLedBy(me, t.offices);
@@ -25,8 +26,7 @@ export function Report({ t, today, statuses, onBack }: { t: TeamState; today: st
   const [err, setErr] = useState("");
   const deadline = t.team?.checkInDeadline ?? "12:00";
   const offices = officeId === "all" ? mine : mine.filter((o) => o.id === officeId);
-  const people = t.members
-    .filter((m) => m.status === "active" && m.role !== "owner" && offices.some((o) => o.id === m.officeId))
+  const people = (sponsees ?? t.members.filter((m) => m.status === "active" && m.role !== "owner" && offices.some((o) => o.id === m.officeId)))
     .sort((a, b) => (t.offices.findIndex((o) => o.id === a.officeId) - t.offices.findIndex((o) => o.id === b.officeId)) || a.name.localeCompare(b.name));
   const peopleKey = people.map((m) => m.uid + m.freeDay + m.joinedAt).join(",");
 
@@ -51,14 +51,18 @@ export function Report({ t, today, statuses, onBack }: { t: TeamState; today: st
       office, name, role, n.workDays, n.checkIns, n.onTime, n.late, n.checkOuts, n.missed,
       pct(n.checkIns, n.workDays), pct(n.checkOuts, n.workDays), n.tasksDone, n.tasksTotal, n.goalsDone, n.goalsTotal, streak];
     const out: (string | number)[][] = [[title], [`Check-in deadline ${deadline}. Free days and days before joining aren't counted.`], [], head];
-    for (const o of offices) {
+    if (sponsees) {
+      rows.forEach(({ m, n }) => out.push(line(officeName(m.officeId), m.name, "Sponsored", n, statuses[m.uid]?.streak ?? "")));
+      out.push(line("", "My people total", "", sum(rows), ""));
+    }
+    for (const o of sponsees ? [] : offices) {
       const inO = rows.filter((r) => r.m.officeId === o.id);
       inO.forEach(({ m, n }) => out.push(line(o.name, m.name, m.role === "leader" ? o.leaderTitle : "Member", n, statuses[m.uid]?.streak ?? "")));
       out.push(line(o.name, "Office total", "", sum(inO), ""));
       out.push([]);
     }
-    if (offices.length > 1) out.push(line("All offices", "Team total", "", sum(rows), ""));
-    saveFile(`LumiTrack report ${week}${officeId === "all" ? "" : ` ${officeName(officeId)}`}.csv`, toCsv(out)).catch((e) => setErr(`Couldn't save: ${e instanceof Error ? e.message : e}`));
+    if (!sponsees && offices.length > 1) out.push(line("All offices", "Team total", "", sum(rows), ""));
+    saveFile(`LumiTrack report ${week}${sponsees ? " my people" : officeId === "all" ? "" : ` ${officeName(officeId)}`}.csv`, toCsv(out)).catch((e) => setErr(`Couldn't save: ${e instanceof Error ? e.message : e}`));
   };
 
   const total = rows ? sum(rows) : ZERO;
@@ -71,7 +75,8 @@ export function Report({ t, today, statuses, onBack }: { t: TeamState; today: st
         <b>{week === thisWeek ? "This week" : week === addDays(thisWeek, -7) ? "Last week" : ""} {fmt(week)} – {fmt(addDays(week, 6))}</b>
         <button aria-label="Next week" disabled={week >= thisWeek} onClick={() => setWeek(addDays(week, 7))}>›</button>
       </div>
-      {mine.length > 1 && (
+      {sponsees && <p className="muted small center">The people you sponsor, and theirs.</p>}
+      {!sponsees && mine.length > 1 && (
         <div className="seg">
           {owner && <button className={officeId === "all" ? "on" : ""} onClick={() => setOfficeId("all")}>All</button>}
           {mine.map((o) => <button key={o.id} className={officeId === o.id ? "on" : ""} onClick={() => setOfficeId(o.id)}>{o.name}</button>)}
@@ -91,7 +96,7 @@ export function Report({ t, today, statuses, onBack }: { t: TeamState; today: st
             {rows.length === 0 && <div className="row"><span className="muted small">No members yet.</span></div>}
             {rows.map(({ m, n }) => (
               <div key={m.uid} className="row report-row small">
-                <span className="rr-name">{m.name}{officeId === "all" ? <span className="muted"> · {officeName(m.officeId)}</span> : null}</span>
+                <span className="rr-name">{m.name}{officeId === "all" || sponsees ? <span className="muted"> · {officeName(m.officeId)}</span> : null}</span>
                 <span>{n.checkIns}/{n.workDays}</span>
                 <span>{n.onTime}</span>
                 <span>{n.checkOuts}/{n.workDays}</span>

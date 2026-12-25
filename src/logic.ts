@@ -752,3 +752,55 @@ export function waNumber(phone: string): string {
   else if (d.length === 10 && /^[789]/.test(d)) d = "234" + d;
   return d;
 }
+
+// ---------- Sponsors ----------
+
+/** The parts of a team member record that sponsor lines need. */
+export interface SponsorNode {
+  uid: string;
+  status: string;
+  sponsorUid?: string | null;
+  sponsorStatus?: "pending" | "accepted" | null;
+  sponsorLine?: string[];
+}
+
+/** The line a member should have: their accepted sponsor, then that sponsor's own line. */
+export function expectedLine(m: SponsorNode, all: SponsorNode[]): string[] {
+  if (m.sponsorStatus !== "accepted" || !m.sponsorUid) return [];
+  const s = all.find((x) => x.uid === m.sponsorUid && x.status === "active");
+  return s ? [s.uid, ...(s.sponsorLine ?? [])] : [];
+}
+
+export const sameLine = (a: string[] | undefined, b: string[]) => (a ?? []).length === b.length && b.every((x, i) => (a ?? [])[i] === x);
+
+/** Everyone below this member (their sponsored people, and theirs, ...), with how many levels down. */
+export function downlineOf(uid: string, all: SponsorNode[]): { uid: string; level: number }[] {
+  return all
+    .filter((m) => m.status === "active" && (m.sponsorLine ?? []).includes(uid))
+    .map((m) => ({ uid: m.uid, level: (m.sponsorLine ?? []).indexOf(uid) + 1 }))
+    .sort((a, b) => a.level - b.level);
+}
+
+/**
+ * Lines to rewrite after `root`'s line changed (given as `rootLine`): each accepted member below root, top down,
+ * with the line they should now have. Parents come before their own sponsored people.
+ */
+export function lineUpdates(root: string, rootLine: string[], all: SponsorNode[]): { uid: string; line: string[] }[] {
+  const lines = new Map<string, string[]>([[root, rootLine]]);
+  const out: { uid: string; line: string[] }[] = [];
+  const queue = [root];
+  const seen = new Set(queue);
+  while (queue.length) {
+    const parent = queue.shift()!;
+    for (const c of all) {
+      if (c.sponsorUid !== parent || c.sponsorStatus !== "accepted" || c.status !== "active" || seen.has(c.uid)) continue;
+      const line = [parent, ...lines.get(parent)!];
+      if (line.includes(c.uid)) continue; // never loop
+      seen.add(c.uid);
+      lines.set(c.uid, line);
+      if (!sameLine(c.sponsorLine, line)) out.push({ uid: c.uid, line });
+      queue.push(c.uid);
+    }
+  }
+  return out;
+}
