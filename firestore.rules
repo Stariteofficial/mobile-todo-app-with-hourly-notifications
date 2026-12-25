@@ -225,6 +225,21 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['from', 'to', 'day', 'fromName']);
       }
 
+      // Profile pictures: a small JPEG as text. The whole team sees them; someone waiting for approval sees
+      // their own (leaders see theirs on the request). You set yours; you, your office's leader or the owner
+      // can remove it, and a leader can clear one left behind by someone no longer in the team.
+      match /photos/{uid} {
+        allow read: if signedIn() && (activeMember(t, me()) || me() == uid);
+        allow create, update: if signedIn() && me() == uid && isMember(t, uid)
+          && request.resource.data.keys().hasOnly(['data', 'at'])
+          && request.resource.data.at is int
+          && request.resource.data.data is string && request.resource.data.data.size() < 60000
+          && request.resource.data.data.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+        allow delete: if signedIn() && (me() == uid || isOwner(t)
+          || (isMember(t, uid) && leadsOffice(t, get(memberPath(t, uid)).data.officeId))
+          || (!isMember(t, uid) && isLeaderIn(t)));
+      }
+
       // The weekly leaderboard: members who opt in publish their own numbers; the whole team sees them.
       match /board/{uid} {
         allow read: if signedIn() && activeMember(t, me());

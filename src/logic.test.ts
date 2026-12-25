@@ -350,3 +350,13 @@ describe("sponsor lines", () => {
     expect(lineUpdates("joy", [], all)).toEqual([]);
   });
 });
+
+describe("firstName", () => {
+  it("keeps a title with the first name", async () => {
+    const { firstName } = await import("./logic");
+    expect(firstName("Mr. Joseph Alalade")).toBe("Mr. Joseph");
+    expect(firstName("Ada Bello")).toBe("Ada");
+    expect(firstName("Pastor Tunde")).toBe("Pastor Tunde");
+    expect(firstName("Mr")).toBe("Mr");
+  });
+});

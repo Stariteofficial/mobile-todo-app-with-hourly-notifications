@@ -1,3 +1,4 @@
+import { PhotoPicker } from "./Avatar";
 import { useEffect, useRef, useState } from "react";
 import { JOIN_EVENT, PENDING_JOIN } from "../../widget";
 import {
@@ -113,6 +114,7 @@ export function TeamSettings({ uid, t }: { uid: string; t: TeamState }) {
               : <>Your team leaders can see your tasks, weekly goals and history.</>}
           </span></div>
         )}
+        <div className="row"><PhotoPicker t={t} /></div>
         {mode === "edit" ? (
           <EditProfile uid={uid} t={t} onDone={() => setMode("none")} />
         ) : (

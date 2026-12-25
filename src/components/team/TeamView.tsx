@@ -1,3 +1,4 @@
+import { Avatar } from "./Avatar";
 import { useState } from "react";
 import {
   FREE_DAYS, Member, Office, TeamState, addOffice, approve, badgeFor, birthdayLabel, copyText, createLeaderInvite,
@@ -106,7 +107,8 @@ export function TeamView({ uid, t, today, announcements, events }: { uid: string
           <div className="card-group">
             {pending.map((m) => (
               <div className="row" key={m.uid}>
-                <span>
+                <Avatar uid={m.uid} name={m.name} className="big" />
+                <span className="member-name">
                   <b>{m.name}</b> wants to join {officeName(m.officeId)}
                   <div className="muted small">Asked {new Date(m.joinedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</div>
                 </span>
@@ -173,7 +175,7 @@ function MemberRow({ m, t, me, owner, open, onToggle }: { m: Member; t: TeamStat
   return (
     <div className={`member ${open ? "open" : ""}`}>
       <div className="row member-head" {...rowButton(onToggle)}>
-        <span className="avatar">{m.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>
+        <Avatar uid={m.uid} name={m.name} />
         <span className="member-name">
           {m.name}{m.uid === me ? " (you)" : ""}
           {badge && <div><span className="badge">{badge}</span></div>}

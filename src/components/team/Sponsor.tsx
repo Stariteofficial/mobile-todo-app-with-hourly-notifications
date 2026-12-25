@@ -1,8 +1,9 @@
 // Sponsors: each member can have one sponsor (the person who brought them in), added with the sponsor's code.
 // Once the sponsor accepts, they and everyone above them in the line can see the member's day and goals,
 // send them tasks and goals, and WhatsApp them. Only the overall team leader can change a sponsor after that.
+import { Avatar } from "./Avatar";
 import { ReactNode, useEffect, useState } from "react";
-import { MemberStatus, checkState, downlineOf, parseDay } from "../../logic";
+import { MemberStatus, checkState, downlineOf, firstName, parseDay } from "../../logic";
 import {
   Member, TeamState, acceptSponsee, askSponsor, cancelSponsor, copyText, isLeader, mySponsorCode, openExternal, setSponsor,
   sponsorCodeText, useAssignments, useStatusesOf, whatsappLink,
@@ -13,7 +14,7 @@ import { AssignForm, AssignedList } from "./Assign";
 import { Report } from "./Report";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message.replace(/^Firebase: /, "") : String(e));
-const first = (name: string) => name.trim().split(/\s+/)[0];
+const first = firstName;
 
 /** The people below you in sponsor lines, nearest first. */
 export function useMyPeople(t: TeamState): { m: Member; level: number }[] {
@@ -118,7 +119,10 @@ export function SponsorRequests({ t }: { t: TeamState }) {
     <>
       {asks.map((m) => (
         <div key={m.uid} className="team-card sponsor-ask">
-          <div className="tc-title">🤝 {m.name} added you as their sponsor</div>
+          <div className="tc-person">
+            <Avatar uid={m.uid} name={m.name} className="big" />
+            <div className="tc-title">🤝 {m.name} added you as their sponsor</div>
+          </div>
           <div className="small">If you accept, you'll see their tasks, goals and history, and can send them tasks and goals. Everyone above you in your line will too.</div>
           <div className="actions">
             <button disabled={busy === m.uid} onClick={() => act(m.uid, () => cancelSponsor(t.teamId!, m.uid))}>Decline</button>
@@ -225,7 +229,7 @@ function OrgTree({ t, today, mode, focus, setFocus, statuses, onOpen }: {
 
   const Circle = ({ m, big }: { m: Member; big?: boolean }) => (
     <span className={`org-circle ${big ? "big" : ""}`} style={{ borderColor: RING[state(m)] }}>
-      {initials(m.name)}
+      <Avatar uid={m.uid} name={m.name} className="fill" />
       {!big && under(m.uid) > 0 && <span className="org-count">{under(m.uid)}</span>}
       {warn(m) && <span className="org-warn" title="No check-in for 3+ days">⚠</span>}
     </span>
@@ -287,7 +291,8 @@ function OrgTree({ t, today, mode, focus, setFocus, statuses, onOpen }: {
           <div className="card-group">
             {loose.sort((a, b) => a.name.localeCompare(b.name)).map((m) => (
               <div key={m.uid} className="row org-loose">
-                <span><b>{m.uid === me.uid ? "You" : m.name}</b>{t.offices.find((o) => o.id === m.officeId) ? <span className="muted"> · {t.offices.find((o) => o.id === m.officeId)!.name}</span> : null}
+                <Avatar uid={m.uid} name={m.name} />
+                <span className="member-name"><b>{m.uid === me.uid ? "You" : m.name}</b>{t.offices.find((o) => o.id === m.officeId) ? <span className="muted"> · {t.offices.find((o) => o.id === m.officeId)!.name}</span> : null}
                   <SponsorAdmin t={t} m={m} />
                 </span>
               </div>

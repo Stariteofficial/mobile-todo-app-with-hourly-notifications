@@ -1,3 +1,4 @@
+import { Avatar } from "./Avatar";
 import { CheckState, MemberStatus, checkState, clockLabel, dayKey, deadlineLabel, missedRun } from "../../logic";
 import { Member, Office, TeamState, badgeFor, openExternal, useContact, whatsappLink } from "../../team";
 
@@ -30,7 +31,7 @@ export function WhatsAppChip({ teamId, m }: { teamId: string; m: Member }) {
   );
 }
 
-export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+export { initials } from "./Avatar";
 
 export function missedFor(m: Member, s: MemberStatus | undefined, today: string) {
   return missedRun(s?.lastCheckInDay ?? null, dayKey(new Date(m.joinedAt)), today, m.freeDay);
@@ -77,7 +78,7 @@ export function Dashboard({ t, office, members, statuses, today, onOpen }: {
           const badge = badgeFor(m, t.team, t.offices);
           return (
             <div key={m.uid} className="row dash-row" {...rowButton(() => onOpen(m.uid))}>
-              <span className="avatar">{initials(m.name)}</span>
+              <Avatar uid={m.uid} name={m.name} />
               <span className="member-name">
                 {m.name} {badge && <span className="badge">{badge}</span>}
                 <div className={`small state-${st}`}>{stateText(st, s)}</div>

@@ -17,6 +17,8 @@ export interface Task {
   createdAt: number;
   /** Assigned by a team leader: the assignment's id, who sent it and the label members see ("Office 1 Team Leader"). */
   assignedBy?: string;
+  /** Who sent it (their user id). */
+  by?: string;
   fromLabel?: string;
   teamId?: string;
 }
@@ -238,6 +240,8 @@ export interface Goal {
   order: number;
   createdAt: number;
   assignedBy?: string;
+  /** Who sent it (their user id). */
+  by?: string;
   fromLabel?: string;
   teamId?: string;
   /** A weekly action of a 12-week goal: which goal, and the last week (Monday) it repeats in. */
@@ -803,4 +807,11 @@ export function lineUpdates(root: string, rootLine: string[], all: SponsorNode[]
     }
   }
   return out;
+}
+
+const TITLES = /^(mr|mrs|ms|miss|dr|prof|engr|pastor|chief|sir|madam|bro|sis|rev|alhaji|alhaja)\.?$/i;
+/** How to call someone briefly: their first name, keeping a title ("Mr. Joseph Alalade" → "Mr. Joseph"). */
+export function firstName(name: string): string {
+  const w = name.trim().split(/\s+/);
+  return w.length > 1 && TITLES.test(w[0]) ? `${w[0]} ${w[1]}` : w[0] ?? "";
 }

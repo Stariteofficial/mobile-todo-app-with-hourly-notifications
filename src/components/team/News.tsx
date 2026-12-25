@@ -1,3 +1,4 @@
+import { Avatar } from "./Avatar";
 import { useState } from "react";
 import { parseDay, upcomingBirthdays } from "../../logic";
 import {
@@ -68,7 +69,7 @@ function AnnouncementRow({ t, a, officeName, canDelete }: { t: TeamState; a: Ann
   return (
     <div className="team-card announcement">
       <div className="tc-head">
-        <span className="small strong">📌 {a.fromLabel} → {officeName}</span>
+        <span className="small strong tc-from"><Avatar uid={a.by} name={a.fromLabel} className="tiny" /> {a.fromLabel} → {officeName}</span>
         <span className="small muted">{new Date(a.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
       </div>
       <div className="tc-title">{a.title}</div>

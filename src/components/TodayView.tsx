@@ -1,3 +1,4 @@
+import { Avatar } from "./team/Avatar";
 import { FormEvent, ReactNode, useState } from "react";
 import {
   DndContext, DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, closestCenter, useSensor, useSensors,
@@ -260,7 +261,7 @@ function TaskRow({ uid, task, today, sortable, offDay, remaining = 0 }: { uid: s
         <div className="task-title">{task.title}</div>
         {(isRepeating(task) || carried > 0 || task.assignedBy) && (
           <div className="badges">
-            {task.assignedBy && <span className="badge from">From {task.fromLabel}</span>}
+            {task.assignedBy && <span className="badge from"><Avatar uid={task.by} name={task.fromLabel ?? ""} className="tiny" /> From {task.fromLabel}</span>}
             {isRepeating(task) && <span className="badge">↻ {repeatLabel(task.repeatDays)}</span>}
             {carried > 0 && <span className="badge warn">carried over {carried === 1 ? "from yesterday" : `${carried} days`}</span>}
           </div>

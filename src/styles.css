@@ -482,7 +482,33 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
 .org-kid { width: 31%; display: flex; flex-direction: column; align-items: center; border: 0; background: none; padding: 4px 0; color: inherit; cursor: pointer; }
 .org-kid-name { font-weight: 600; font-size: 14px; margin-top: 6px; }
 .org-kid-state { font-size: 11.5px; margin-top: 1px; }
-.org-loose { display: block; }
+.org-loose { display: flex; }
 .org-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 11px; color: var(--muted); margin: 18px 0 6px; }
 .org-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
 .seg.sections { max-width: 100%; overflow-x: auto; }
+
+/* Profile pictures */
+img.avatar.photo { object-fit: cover; background: var(--accent-soft); padding: 0; }
+.avatar.tiny { width: 18px; height: 18px; font-size: 8px; display: inline-grid; vertical-align: -4px; margin-right: 2px; }
+.avatar.xl { width: 84px; height: 84px; font-size: 28px; }
+.avatar.fill { width: 100%; height: 100%; font-size: inherit; background: none; color: inherit; }
+img.avatar.fill { border-radius: 50%; }
+.org-circle { overflow: visible; }
+.org-circle img.avatar.fill { position: absolute; inset: 0; }
+.tc-from { display: inline-flex; align-items: center; gap: 4px; }
+.tc-person { display: flex; align-items: center; gap: 12px; }
+.tc-person .tc-title { margin: 0; }
+.bday-head { display: flex; justify-content: center; margin-bottom: 6px; position: relative; z-index: 1; }
+.cheered-by { margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; z-index: 1; }
+.faces { display: inline-flex; }
+.faces .avatar { width: 32px; height: 32px; font-size: 11px; border: 2px solid var(--card); margin-left: -9px; }
+.faces .avatar:first-child { margin-left: 0; }
+.faces .avatar.more { background: var(--accent); color: #fff; }
+.photo-picker { display: flex; align-items: center; gap: 14px; width: 100%; }
+.photo-face { position: relative; border: 0; background: none; padding: 0; border-radius: 50%; cursor: pointer; flex: none; }
+.photo-cam { position: absolute; right: -2px; bottom: -2px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 3px solid var(--card); display: grid; place-items: center; font-size: 13px; }
+.photo-text { flex: 1; min-width: 0; }
+.photo-text .actions { margin: 0 0 6px; }
+.danger-text { color: var(--danger) !important; }
+.badge.from { display: inline-flex; align-items: center; gap: 3px; }
+.dash-row .avatar, .member-head .avatar, .org-loose .avatar { width: 40px; height: 40px; font-size: 14px; }

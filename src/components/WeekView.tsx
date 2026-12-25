@@ -1,3 +1,4 @@
+import { Avatar } from "./team/Avatar";
 import { FormEvent, useEffect, useState } from "react";
 import { Goal, Settings, goalCarriedWeeks, goalProgress, isGoalDone, weekView } from "../logic";
 import { addGoal, deleteGoal, restoreGoal, stepGoal, updateGoal } from "../store";
@@ -195,7 +196,7 @@ function GoalRow({ uid, goal, week, onStep }: { uid: string; goal: Goal; week: s
           <div className="task-title">{goal.title}</div>
           {(goal.repeat || carried > 0 || goal.assignedBy || goal.bigGoalId) && (
             <div className="badges">
-              {goal.assignedBy && <span className="badge from">From {goal.fromLabel}</span>}
+              {goal.assignedBy && <span className="badge from"><Avatar uid={goal.by} name={goal.fromLabel ?? ""} className="tiny" /> From {goal.fromLabel}</span>}
               {goal.bigGoalId && <span className="badge">🗓️ {goal.bigGoalTitle}</span>}
               {goal.repeat && !goal.bigGoalId && <span className="badge">↻ Every week</span>}
               {carried > 0 && <span className="badge warn">carried over {carried === 1 ? "from last week" : `${carried} weeks`}</span>}

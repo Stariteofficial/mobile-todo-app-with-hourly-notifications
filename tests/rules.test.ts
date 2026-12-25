@@ -385,6 +385,32 @@ describe("leaderboard", () => {
   });
 });
 
+describe("profile pictures", () => {
+  const pic = { data: "data:image/jpeg;base64,/9j/4AAQSkZJRg==", at: 1 };
+  it("you set your own; the team sees it; outsiders don't", async () => {
+    await assertSucceeds(setDoc(doc(db(ADA), "teams", T, "photos", ADA), pic));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "photos", TUNDE), pic));
+    await assertFails(setDoc(doc(db(STRANGER), "teams", T, "photos", STRANGER), pic));
+    await assertSucceeds(getDocs(collection(db(TUNDE), "teams", T, "photos")));
+    await assertFails(getDocs(collection(db(STRANGER), "teams", T, "photos")));
+  });
+  it("only small JPEG pictures", async () => {
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "photos", ADA), { data: "https://example.com/a.jpg", at: 1 }));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "photos", ADA), { data: "data:image/jpeg;base64," + "A".repeat(70000), at: 1 }));
+    await assertFails(setDoc(doc(db(ADA), "teams", T, "photos", ADA), { ...pic, extra: 1 }));
+  });
+  it("you, your office's leader or the owner can remove it; other members can't", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "teams", T, "photos", ADA), pic));
+    await assertFails(deleteDoc(doc(db(TUNDE), "teams", T, "photos", ADA)));
+    await assertFails(deleteDoc(doc(db(L2), "teams", T, "photos", ADA)));
+    await assertSucceeds(deleteDoc(doc(db(L1), "teams", T, "photos", ADA)));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "teams", T, "photos", ADA), pic));
+    await assertSucceeds(deleteDoc(doc(db(OWNER), "teams", T, "photos", ADA)));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "teams", T, "photos", ADA), pic));
+    await assertSucceeds(deleteDoc(doc(db(ADA), "teams", T, "photos", ADA)));
+  });
+});
+
 describe("handing over the overall leader role", () => {
   const handOver = (f: Firestore, to: string, myRole: string, myOffice: string) => {
     const b = writeBatch(f);

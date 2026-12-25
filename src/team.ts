@@ -1,6 +1,6 @@
 // Teams: an owner (overall team leader), offices with their own team leaders, and members.
 // Firestore layout and who may do what: see firestore.rules.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   CollectionReference, DocumentReference, DocumentSnapshot, Query, QuerySnapshot, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query,
   setDoc, updateDoc, where, writeBatch,
@@ -176,13 +176,16 @@ export function useTeam(uid: string): TeamState {
         othersOn = true;
         subs.push(listen(membersCol(teamId), (ms) =>
           patch({ members: ms.docs.map((d) => ({ ...(d.data() as Omit<Member, "uid">), uid: d.id })) })));
+        subs.push(listen(photosCol(teamId), (ps) => setPhotos(Object.fromEntries(ps.docs.map((d) => [d.id, d.data().data as string])))));
       }
     }, () => patch({ me: null, loaded: true })));
     subs.push(listen(teamRef(teamId), (s) => patch({ team: s.exists() ? ({ ...(s.data() as Omit<Team, "id">), id: s.id }) : null })));
     subs.push(listen(officesCol(teamId), (s) =>
       patch({ offices: s.docs.map((d) => ({ ...(d.data() as Omit<Office, "id">), id: d.id })).sort((a, b) => a.order - b.order) })));
     subs.push(listen(contactRef(teamId, uid), (s) => patch({ whatsapp: (s.data()?.whatsapp as string) ?? "" })));
-    return () => subs.forEach((u) => u());
+    // Your own photo, also while you wait for approval (the whole list comes once you're in).
+    subs.push(listen(photoRef(teamId, uid), (s) => { if (!othersOn) setPhotos(s.exists() ? { [uid]: s.data()!.data as string } : {}); }));
+    return () => { subs.forEach((u) => u()); setPhotos({}); };
   }, [uid, teamId]);
 
   return state;
@@ -327,6 +330,7 @@ export async function joinTeam(uid: string, invite: Invite, p: Profile) {
 export async function leaveTeam(uid: string, teamId: string, sponsorCode?: string) {
   if (sponsorCode) await deleteDoc(inviteRef(sponsorCode)).catch(() => {});
   await deleteDoc(contactRef(teamId, uid)).catch(() => {});
+  await deleteDoc(photoRef(teamId, uid)).catch(() => {});
   await deleteDoc(doc(db, "teams", teamId, "board", uid)).catch(() => {});
   await deleteDoc(doc(db, "teams", teamId, "status", uid)).catch(() => {});
   await deleteDoc(memberRef(teamId, uid)).catch(() => {});
@@ -365,6 +369,7 @@ export function approve(teamId: string, uid: string) {
 /** Decline a request or remove a member. */
 export async function removeMember(teamId: string, uid: string, members: Member[] = []) {
   await deleteDoc(contactRef(teamId, uid)).catch(() => {});
+  await deleteDoc(photoRef(teamId, uid)).catch(() => {});
   await deleteDoc(doc(db, "teams", teamId, "board", uid)).catch(() => {});
   await deleteDoc(statusRef(teamId, uid)).catch(() => {});
   await deleteDoc(memberRef(teamId, uid));
@@ -637,15 +642,16 @@ export function audienceOf(p: Pick<Post, "officeId" | "by">, members: Member[]):
 
 const cheersCol = (t: string) => collection(db, "teams", t, "cheers");
 
-/** How many people celebrated me today. */
-export function useCheersForMe(teamId: string | null, uid: string, day: string, enabled: boolean): number {
-  const [n, setN] = useState(0);
+/** Who celebrated me today. */
+export function useCheersForMe(teamId: string | null, uid: string, day: string, enabled: boolean): { from: string; fromName: string }[] {
+  const [list, setList] = useState<{ from: string; fromName: string }[]>([]);
   useEffect(() => {
-    setN(0);
+    setList([]);
     if (!teamId || !enabled) return;
-    return listenQuery(query(cheersCol(teamId), where("to", "==", uid), where("day", "==", day)), (s) => setN(s.size));
+    return listenQuery(query(cheersCol(teamId), where("to", "==", uid), where("day", "==", day)),
+      (s) => setList(s.docs.map((d) => ({ from: d.data().from as string, fromName: (d.data().fromName as string) ?? "" }))));
   }, [teamId, uid, day, enabled]);
-  return n;
+  return list;
 }
 /** Who I've celebrated today. */
 export function useMyCheers(teamId: string | null, uid: string, day: string, enabled: boolean): string[] {
@@ -802,4 +808,51 @@ export function useStatusesOf(teamId: string | null, uids: string[]): Record<str
     return () => subs.forEach((u) => u());
   }, [teamId, key]);
   return out;
+}
+
+// ---------- Profile pictures ----------
+// A small square JPEG (about 10 KB) stored as text in teams/{t}/photos/{uid}: the whole team can see it.
+
+const photosCol = (t: string) => collection(db, "teams", t, "photos");
+const photoRef = (t: string, uid: string) => doc(db, "teams", t, "photos", uid);
+export const PHOTO_SIZE = 192;
+
+let photos: Record<string, string> = {};
+const photoListeners = new Set<() => void>();
+function setPhotos(p: Record<string, string>) { photos = p; photoListeners.forEach((l) => l()); }
+const subscribePhotos = (l: () => void) => { photoListeners.add(l); return () => { photoListeners.delete(l); }; };
+
+/** A team member's photo (a data URL), or undefined if they haven't added one. */
+export function usePhoto(uid: string | null | undefined): string | undefined {
+  const map = useSyncExternalStore(subscribePhotos, () => photos);
+  return uid ? map[uid] : undefined;
+}
+
+/** Shrinks a picked image to a centred square JPEG. */
+export async function photoFromFile(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, fail) => {
+      const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error("That file isn't a picture we can read.")); i.src = url;
+    });
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement("canvas");
+    c.width = c.height = PHOTO_SIZE;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
+    for (const q of [0.82, 0.7, 0.55]) {
+      const data = c.toDataURL("image/jpeg", q);
+      if (data.length < 45000) return data;
+    }
+    throw new Error("That picture is too detailed. Try another one.");
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export function savePhoto(teamId: string, uid: string, data: string) {
+  return setDoc(photoRef(teamId, uid), { data, at: Date.now() });
+}
+/** Remove your own photo, or (leaders and the owner) someone else's. */
+export function removePhoto(teamId: string, uid: string) {
+  return deleteDoc(photoRef(teamId, uid));
 }

@@ -5,8 +5,9 @@ import {
 } from "../../logic";
 import { TwelveWeeks } from "../TwelveWeeks";
 import { useData } from "../../store";
-import { Member, TeamState, badgeFor, openExternal, useContact, whatsappLink } from "../../team";
-import { initials, missedFor, stateText } from "./Dashboard";
+import { Member, TeamState, badgeFor, openExternal, removePhoto, useContact, usePhoto, whatsappLink } from "../../team";
+import { Avatar } from "./Avatar";
+import { missedFor, stateText } from "./Dashboard";
 
 /** What a leader sees for one member: today's list, weekly goals and the last two weeks of check-ins. */
 export function MemberDay({ t, m, status, today, onBack }: { t: TeamState; m: Member; status: MemberStatus | undefined; today: string; onBack: () => void }) {
@@ -29,16 +30,22 @@ export function MemberDay({ t, m, status, today, onBack }: { t: TeamState; m: Me
   const onTime = onTimeThisWeek(data.stats, today, m.freeDay, deadline, joined);
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, -i)).filter((d) => d >= joined);
 
+  const photo = usePhoto(m.uid);
+  // The owner, or the leader of this member's office, can take down a photo.
+  const canRemovePhoto = t.me?.uid !== m.uid && (t.me?.role === "owner" || (t.me?.role === "leader" && t.me.officeId === m.officeId));
   return (
     <div className="member-day">
       <button className="link back" onClick={onBack}>‹ Team</button>
       <div className="md-head">
-        <span className="avatar big">{initials(m.name)}</span>
+        <Avatar uid={m.uid} name={m.name} className="xl" />
         <div>
           <h2 className="md-name">{m.name}</h2>
           <div className="muted small">{office?.name}{badge ? <> · <span className="badge">{badge}</span></> : null}</div>
           {m.sponsorStatus === "accepted" && m.sponsorUid && (
             <div className="muted small">🤝 Sponsor: {t.members.find((x) => x.uid === m.sponsorUid)?.name ?? "former member"}</div>
+          )}
+          {photo && canRemovePhoto && (
+            <button className="link small danger-text" onClick={() => { if (confirm(`Remove ${m.name}'s photo? They can add a new one.`)) removePhoto(t.teamId!, m.uid).catch(() => {}); }}>Remove photo</button>
           )}
         </div>
       </div>
@@ -78,7 +85,7 @@ export function MemberDay({ t, m, status, today, onBack }: { t: TeamState; m: Me
             <span className={`check ${isGoalDone(g, week) ? "on" : ""}`}>{isGoalDone(g, week) ? "✓" : ""}</span>
             <div className="task-main">
               <div className="task-title">{g.title}</div>
-              {g.assignedBy && <div className="badges"><span className="badge from">From {g.fromLabel}</span></div>}
+              {g.assignedBy && <div className="badges"><span className="badge from"><Avatar uid={g.by} name={g.fromLabel ?? ""} className="tiny" /> From {g.fromLabel}</span></div>}
             </div>
             {g.target > 1 && <span className="goal-count">{goalProgress(g, week)} / {g.target}</span>}
           </li>
@@ -116,7 +123,7 @@ function RoRow({ task, done }: { task: Task; done: boolean }) {
         <div className="task-title">{task.starred ? "★ " : ""}{task.title}</div>
         {(task.assignedBy || isRepeating(task)) && (
           <div className="badges">
-            {task.assignedBy && <span className="badge from">From {task.fromLabel}</span>}
+            {task.assignedBy && <span className="badge from"><Avatar uid={task.by} name={task.fromLabel ?? ""} className="tiny" /> From {task.fromLabel}</span>}
             {isRepeating(task) && <span className="badge">↻ {repeatLabel(task.repeatDays)}</span>}
           </div>
         )}
