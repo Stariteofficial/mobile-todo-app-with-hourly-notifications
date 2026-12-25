@@ -301,9 +301,10 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/teams/$(t)/offices/$(request.resource.data.officeId)))
         );
 
-        // Leave the team yourself, or be removed (declined) by your office's leader or the owner.
+        // Cancel your own request while it waits for approval, or be removed (declined) by your office's
+        // leader or the owner. Approved members can't leave on their own: a leader or the owner removes them.
         allow delete: if signedIn() && resource.data.role != 'owner' && (
-          me() == uid
+          (me() == uid && resource.data.status == 'pending')
           || isOwner(t)
           || (resource.data.role == 'member' && leadsOffice(t, resource.data.officeId))
         );

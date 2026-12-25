@@ -166,7 +166,10 @@ describe("approving and managing", () => {
     await assertFails(deleteDoc(doc(db(L1), "teams", T, "members", L2)));
     await assertSucceeds(deleteDoc(doc(db(OWNER), "teams", T, "members", L2)));
     await assertFails(deleteDoc(doc(db(L1), "teams", T, "members", OWNER)));
-    await assertSucceeds(deleteDoc(doc(db(TUNDE), "teams", T, "members", TUNDE)));
+    // Approved members can't leave on their own; someone waiting for approval can cancel their request.
+    await assertFails(deleteDoc(doc(db(TUNDE), "teams", T, "members", TUNDE)));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "teams", T, "members", NEW), member("New Person", O1, "member", "pending", "AAAA-1111")));
+    await assertSucceeds(deleteDoc(doc(db(NEW), "teams", T, "members", NEW)));
   });
   it("WhatsApp numbers: yourself and your leaders only", async () => {
     await assertSucceeds(getDoc(doc(db(L1), "teams", T, "members", ADA, "private", "contact")));

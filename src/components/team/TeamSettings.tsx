@@ -118,14 +118,7 @@ export function TeamSettings({ uid, t }: { uid: string; t: TeamState }) {
         ) : (
           <div className="row">
             <span>My team details</span>
-            <span className="inline">
-              <button onClick={() => setMode("edit")}>Edit</button>
-              {me.role !== "owner" && (
-                <button className="danger" onClick={() => {
-                  if (confirm(`Leave ${t.team?.name}? Your leaders will no longer see your lists. Your own tasks and history stay with you.`)) leaveTeam(uid, t.teamId!, me.sponsorCode);
-                }}>Leave team</button>
-              )}
-            </span>
+            <button onClick={() => setMode("edit")}>Edit</button>
           </div>
         )}
       </div>
