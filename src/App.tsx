@@ -14,6 +14,8 @@ import { AuthScreen } from "./components/AuthScreen";
 import { TodayView } from "./components/TodayView";
 import { HistoryView } from "./components/HistoryView";
 import { SettingsView } from "./components/SettingsView";
+import { Tour, tourSeen } from "./components/Guide";
+import { useUpdate } from "./update";
 import { HistoryIcon, SettingsIcon, TeamIcon, TodayIcon, WeekIcon } from "./components/Icons";
 import { TeamView } from "./components/team/TeamView";
 import { healMySponsor, isLeader, officesLedBy, saveBoard, saveStatus, useAnnouncements, useEvents, useOnBoard, useTeam } from "./team";
@@ -66,6 +68,8 @@ function Main({ user }: { user: User }) {
   const waiting = leader ? team.members.filter((m) => m.status === "pending" && led.includes(m.officeId ?? "")).length : 0;
   // Opened from a team invite link: go straight to Settings → Team.
   const [weekMode, setWeekMode] = useState<"week" | "twelve">("week");
+  const update = useUpdate();
+  const [tour, setTour] = useState(() => !tourSeen());
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(PENDING_JOIN) ? "settings" : "today"));
   const tabs: Tab[] = teamTab ? ["today", "week", "team", "history", "settings"] : ["today", "week", "history", "settings"];
   // Lost the leader role while on the Team tab.
@@ -204,7 +208,7 @@ function Main({ user }: { user: User }) {
         {tab === "history" && <HistoryView tasks={data.tasks} goals={data.goals} stats={data.stats} today={today} streak={streak}
           team={tStreak ? { streak: tStreak, badges, onTime: onTime!, deadline, freeDay, joinedDay } : null}
           extra={inOffice ? <Leaderboard t={team} uid={uid} today={today} onBoard={onBoard} onJoin={joinBoard} /> : null} />}
-        {tab === "settings" && <SettingsView uid={uid} user={user} settings={data.settings} tasks={data.tasks} team={team} />}
+        {tab === "settings" && <SettingsView uid={uid} user={user} settings={data.settings} tasks={data.tasks} team={team} update={update} onTour={() => setTour(true)} />}
       </main>
 
       <nav className="tabs">
@@ -213,11 +217,13 @@ function Main({ user }: { user: User }) {
             <span className="icon">
               {t === "today" ? <TodayIcon /> : t === "week" ? <WeekIcon /> : t === "team" ? <TeamIcon /> : t === "history" ? <HistoryIcon /> : <SettingsIcon />}
               {t === "team" && waiting > 0 && <span className="dot">{waiting}</span>}
+              {t === "settings" && update && <span className="dot small-dot" aria-label="Update ready" />}
             </span>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
         ))}
       </nav>
+      {tour && <Tour onDone={() => setTour(false)} />}
     </div>
   );
 }

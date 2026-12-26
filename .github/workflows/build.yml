@@ -67,8 +67,11 @@ jobs:
 
   # Puts the download and join pages (site/) on Firebase Hosting, and publishes
   # firestore.rules. Runs only once the FIREBASE_SERVICE_ACCOUNT secret is set (see the README).
+  # Runs after the release, so version.json (which tells the apps "a new version is ready") only
+  # changes once the downloads are there.
   website:
-    needs: [android]
+    needs: [android, release]
+    if: ${{ always() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -78,7 +81,10 @@ jobs:
           if [ -z "$SA" ]; then echo "FIREBASE_SERVICE_ACCOUNT isn't set; skipping the website."; exit 0; fi
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          echo "{\"version\":\"${VERSION_NAME}\"}" > site/version.json
+          # The version the download links give now (a slow older build must never announce itself).
+          latest=$(curl -sI https://github.com/${{ github.repository_owner }}/lumitrack-downloads/releases/latest/download/LumiTrack.apk | grep -i '^location' | grep -o 'download/v[0-9.]*/' | sed 's#download/v##; s#/##')
+          echo "{\"version\":\"${latest:-$VERSION_NAME}\"}" > site/version.json
+          cat site/version.json
           gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet
           ACCESS_TOKEN=$(gcloud auth print-access-token) PROJECT_ID=$(jq -r .projects.default .firebaserc) node scripts/deploy-site.mjs
           rm -f "$RUNNER_TEMP/sa.json"

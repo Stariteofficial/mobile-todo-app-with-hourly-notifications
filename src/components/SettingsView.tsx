@@ -10,10 +10,14 @@ import { quoteOn, setQuoteOn } from "../quotes";
 import { TeamState } from "../team";
 import { TeamSettings } from "./team/TeamSettings";
 import { TwoStepSettings } from "./TwoStep";
+import { HelpView } from "./Guide";
+import { CURRENT, updateLink } from "../update";
+import { openExternal } from "../team";
 
 const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
 
-export function SettingsView({ uid, user, settings, tasks, team }: { uid: string; user: User; settings: Settings; tasks: Task[]; team: TeamState }) {
+export function SettingsView({ uid, user, settings, tasks, team, update, onTour }: { uid: string; user: User; settings: Settings; tasks: Task[]; team: TeamState; update: string | null; onTour: () => void }) {
+  const [help, setHelp] = useState(false);
   const [perm, setPerm] = useState<string>("…");
   const [theme, setThemeState] = useState<Theme>(getTheme());
   const [startAtLogin, setStartAtLogin] = useState<boolean | null>(null);
@@ -28,8 +32,27 @@ export function SettingsView({ uid, user, settings, tasks, team }: { uid: string
     window.desktop?.getStartAtLogin().then(setStartAtLogin);
   }, []);
 
+  if (help) return <HelpView onBack={() => setHelp(false)} onTour={onTour} />;
+  const link = updateLink();
   return (
     <div className="settings">
+      {update && (
+        <div className="update-card">
+          <div className="update-head">
+            <span className="update-icon" aria-hidden="true">⬆️</span>
+            <span><b>LumiTrack {update} is ready</b><div className="muted small">You have {CURRENT}.{link ? " It installs over this one; your tasks and account stay." : ""}</div></span>
+          </div>
+          <button className="primary" onClick={() => (link ? openExternal(link) : window.location.reload())}>{link ? "Download update" : "Refresh"}</button>
+        </div>
+      )}
+
+      <h2>Help</h2>
+      <div className="card-group">
+        <button className="row nav-row" onClick={() => { setHelp(true); window.scrollTo(0, 0); }}>
+          <span>❓ Help &amp; guide</span><span className="muted">›</span>
+        </button>
+      </div>
+
       <h2>Reminders</h2>
       <div className="card-group">
         <label className="row">
@@ -152,7 +175,7 @@ export function SettingsView({ uid, user, settings, tasks, team }: { uid: string
           <button onClick={() => signOut(auth)}>Sign out</button>
         </div>
       </div>
-      <p className="muted small center">LumiTrack {__APP_VERSION__}</p>
+      <p className="muted small center">LumiTrack {CURRENT}{update ? "" : /^\d+\.\d+\.\d+$/.test(CURRENT) ? " · Up to date" : ""}</p>
     </div>
   );
 }
