@@ -360,3 +360,15 @@ describe("firstName", () => {
     expect(firstName("Mr")).toBe("Mr");
   });
 });
+
+import { teamCycleStart, nextStarts } from "./logic";
+describe("team 12 weeks", () => {
+  it("starts on the anchor, then every 12 weeks", () => {
+    expect(teamCycleStart("2027-01-04", "2026-12-27")).toBe("2027-01-04");
+    expect(teamCycleStart("2027-01-04", "2027-01-04")).toBe("2027-01-04");
+    expect(teamCycleStart("2027-01-04", "2027-03-28")).toBe("2027-01-04");
+    expect(teamCycleStart("2027-01-04", "2027-03-29")).toBe("2027-03-29");
+    expect(teamCycleStart("2027-01-04", "2027-07-01")).toBe("2027-06-21");
+    expect(nextStarts("2027-01-04", 4)).toEqual(["2027-03-29", "2027-06-21", "2027-09-13", "2027-12-06"]);
+  });
+});

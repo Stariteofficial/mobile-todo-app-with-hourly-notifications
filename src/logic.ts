@@ -542,6 +542,8 @@ export interface Cycle {
   /** Monday the 12 weeks start. */
   start: string;
   createdAt: number;
+  /** Set when the start was moved to the team's date: the old start, until the note is dismissed. */
+  movedFrom?: string | null;
 }
 
 export interface BigGoal {
@@ -568,6 +570,16 @@ export const cycleWeek = (c: Cycle, today: string) => Math.floor(daysBetween(c.s
 /** How much of the 12 weeks has passed, 0..1 (counting today). */
 export const cycleElapsed = (c: Cycle, today: string) => Math.min(1, Math.max(0, (daysBetween(c.start, today) + 1) / (CYCLE_WEEKS * 7)));
 export const cycleOver = (c: Cycle, today: string) => today > cycleEnd(c);
+
+/** The team's official first 12-week start, until the owner picks another Monday. */
+export const DEFAULT_TEAM_START = "2027-01-04";
+/** The start of the team's 12 weeks that today falls in (or the first start, if that's still ahead). */
+export function teamCycleStart(anchor: string, today: string): string {
+  if (today < anchor) return anchor;
+  return addDays(anchor, Math.floor(daysBetween(anchor, today) / (CYCLE_WEEKS * 7)) * CYCLE_WEEKS * 7);
+}
+/** The team's next few starts after the given one. */
+export const nextStarts = (start: string, n: number) => Array.from({ length: n }, (_, i) => addDays(start, (i + 1) * CYCLE_WEEKS * 7));
 
 export function bigProgress(g: BigGoal): number {
   if (g.mode === "number") return g.target > 0 ? Math.min(1, g.current / g.target) : 0;

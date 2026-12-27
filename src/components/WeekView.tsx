@@ -17,9 +17,11 @@ interface Props {
   today: string;
   mode: "week" | "twelve";
   setMode: (m: "week" | "twelve") => void;
+  /** The team's shared 12 weeks, for team members. */
+  team?: { anchor: string; name: string } | null;
 }
 
-export function WeekView({ uid, goals, week, today, mode, setMode }: Props) {
+export function WeekView({ uid, goals, week, today, mode, setMode, team }: Props) {
   const view = weekView(goals, week);
   const pct = view.total ? Math.round((view.doneCount / view.total) * 100) : 0;
   const remaining = view.total - view.doneCount;
@@ -38,7 +40,7 @@ export function WeekView({ uid, goals, week, today, mode, setMode }: Props) {
       <button className={mode === "twelve" ? "on" : ""} onClick={() => setMode("twelve")}>12 weeks</button>
     </div>
   );
-  if (mode === "twelve") return <div className="week">{switcher}<TwelveWeeks uid={uid} goals={goals} today={today} /></div>;
+  if (mode === "twelve") return <div className="week">{switcher}<TwelveWeeks uid={uid} goals={goals} today={today} team={team} /></div>;
 
   return (
     <div className="week">

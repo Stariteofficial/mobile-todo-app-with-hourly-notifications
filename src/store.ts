@@ -222,6 +222,25 @@ export async function startCycle(uid: string, start: string, carry: BigGoal[] = 
   return ref.id;
 }
 
+/** Moves 12 weeks to a new start (the team's), keeping goals and progress; weekly actions run to the new end. */
+export async function moveCycle(uid: string, c: Cycle, start: string) {
+  // Read the goals here rather than use what's on screen, which may not have loaded yet.
+  const [bigs, goals] = await Promise.all([getDocs(query(bigGoalsCol(uid), where("cycleId", "==", c.id))), getDocs(goalsCol(uid))]);
+  const ids = new Set(bigs.docs.map((d) => d.id));
+  const end = addDays(start, 12 * 7 - 7);
+  const b = writeBatch(db);
+  b.update(doc(cyclesCol(uid), c.id), { start, movedFrom: c.movedFrom ?? c.start });
+  goals.docs.forEach((d) => {
+    const g = d.data() as Goal;
+    if (g.bigGoalId && ids.has(g.bigGoalId) && g.endWeek && !g.assignedBy) b.update(d.ref, { endWeek: end });
+  });
+  await b.commit();
+}
+
+export function dismissMoved(uid: string, c: Cycle) {
+  return updateDoc(doc(cyclesCol(uid), c.id), { movedFrom: null });
+}
+
 export function addBigGoal(uid: string, g: Omit<BigGoal, "id" | "createdAt">) {
   return setDoc(doc(bigGoalsCol(uid)), { ...g, createdAt: Date.now() });
 }

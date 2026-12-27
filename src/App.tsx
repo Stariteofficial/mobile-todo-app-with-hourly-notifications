@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { User } from "firebase/auth";
 import { configured } from "./firebase";
 import {
-  MemberStatus, activeOn, autoCheck, dayKey, dayView, earnedBadges, isFreeDay, lastCheckIn, onTimeThisWeek, outsThisWeek, streaks, teamStreak, weekLabel,
+  DEFAULT_TEAM_START, MemberStatus, activeOn, autoCheck, dayKey, dayView, earnedBadges, isFreeDay, lastCheckIn, onTimeThisWeek, outsThisWeek, streaks, teamStreak, weekLabel,
   weekOf, weekView,
 } from "./logic";
 import { ADD_EVENT, ADD_GOAL_EVENT, JOIN_EVENT, PENDING_JOIN, updateWidget } from "./widget";
@@ -202,7 +202,8 @@ function Main({ user }: { user: User }) {
             checkIn={inOffice ? { stat: todayStat, deadline, freeDay: isFreeDay(today, freeDay) } : null}
             top={<TeamCards uid={uid} t={team} today={today} announcements={announcements} events={events} />} />
         )}
-        {tab === "week" && <WeekView uid={uid} goals={data.goals} week={week} settings={data.settings} today={today} mode={weekMode} setMode={setWeekMode} />}
+        {tab === "week" && <WeekView uid={uid} goals={data.goals} week={week} settings={data.settings} today={today} mode={weekMode} setMode={setWeekMode}
+          team={team.me?.status === "active" && team.team ? { anchor: team.team.twelveStart ?? DEFAULT_TEAM_START, name: team.team.name } : null} />}
         {tab === "team" && leader && <TeamView uid={uid} t={team} today={today} announcements={announcements} events={events} />}
         {tab === "team" && !leader && sponsor && <SponsorView t={team} today={today} header={<h2 className="people-title">My organization</h2>} />}
         {tab === "history" && <HistoryView tasks={data.tasks} goals={data.goals} stats={data.stats} today={today} streak={streak}

@@ -5,7 +5,7 @@ import {
   leaderInviteText, memberInviteText, officesLedBy, openExternal, removeMember, resetMemberCode, setRole, updateOffice,
   updateTeam, isLeader, useAssignments, useContact, useStatuses, whatsappLink, LEADER_INVITE_DAYS, handOver,
 } from "../../team";
-import { minutesOf, deadlineLabel } from "../../logic";
+import { DEFAULT_TEAM_START, deadlineLabel, minutesOf, nextStarts, weekOf } from "../../logic";
 import { Dashboard, WhatsAppChip, rowButton } from "./Dashboard";
 import { MemberDay } from "./MemberDay";
 import { AssignForm, AssignedList } from "./Assign";
@@ -292,6 +292,7 @@ function TeamSettingsForm({ t, uid, onDone }: { t: TeamState; uid: string; onDon
   const [ownerName, setOwnerName] = useState(team.ownerName);
   const [ownerTitle, setOwnerTitle] = useState(team.ownerTitle);
   const [deadline, setDeadline] = useState(team.checkInDeadline ?? "12:00");
+  const [twelve, setTwelve] = useState(team.twelveStart ?? DEFAULT_TEAM_START);
   const [offices, setOffices] = useState(t.offices.map((o) => ({ id: o.id, name: o.name, leaderTitle: o.leaderTitle })));
   const [newOffice, setNewOffice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -301,7 +302,7 @@ function TeamSettingsForm({ t, uid, onDone }: { t: TeamState; uid: string; onDon
     if (![name, ownerName, ownerTitle, ...offices.flatMap((o) => [o.name, o.leaderTitle])].every((s) => s.trim())) return setErr("Fill in every field.");
     setBusy(true);
     try {
-      await updateTeam(team.id, { name: name.trim(), ownerName: ownerName.trim(), ownerTitle: ownerTitle.trim(), checkInDeadline: deadline });
+      await updateTeam(team.id, { name: name.trim(), ownerName: ownerName.trim(), ownerTitle: ownerTitle.trim(), checkInDeadline: deadline, twelveStart: twelve });
       for (const o of offices) {
         const was = t.offices.find((x) => x.id === o.id)!;
         if (was.name !== o.name.trim() || was.leaderTitle !== o.leaderTitle.trim()) await updateOffice(team.id, o.id, { name: o.name.trim(), leaderTitle: o.leaderTitle.trim() });
@@ -326,6 +327,15 @@ function TeamSettingsForm({ t, uid, onDone }: { t: TeamState; uid: string; onDon
             {["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00"].map((d) => <option key={d} value={d}>{deadlineLabel(d)}</option>)}
           </select>
           <div className="muted small">Members get a reminder an hour before ({deadlineLabel(`${String(Math.floor(minutesOf(deadline) / 60) - 1).padStart(2, "0")}:00`)}).</div>
+        </label>
+        <label>
+          <span>12-week goals start</span>
+          <input type="date" value={twelve} step={7} onChange={(e) => e.target.value && setTwelve(weekOf(e.target.value))} />
+          <div className="muted small">
+            {new Date(twelve + "T12:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}.
+            Then every 12 weeks: {nextStarts(twelve, 4).map((d) => new Date(d + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })).join(" · ")}.
+            Everyone who started earlier is moved to this date, with their goals and progress kept.
+          </div>
         </label>
         {offices.map((o, i) => (
           <div key={o.id} className="office-edit">

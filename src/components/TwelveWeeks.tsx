@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BigGoal, Cycle, Goal, MAX_BIG_GOALS, Track, addDays, bigProgress, cycleElapsed, cycleEnd, cycleOver, cycleWeek, daysBetween,
-  goalProgress, parseDay, trackOf, weekOf,
+  goalProgress, parseDay, teamCycleStart, trackOf, weekOf,
 } from "../logic";
-import { addBigGoal, addWeeklyAction, deleteBigGoal, deleteGoal, startCycle, updateBigGoal, useTwelve } from "../store";
+import { addBigGoal, addWeeklyAction, deleteBigGoal, deleteGoal, dismissMoved, moveCycle, startCycle, updateBigGoal, useTwelve } from "../store";
 
 const TRACK: Record<Track, string> = { on: "🟢 On track", slight: "🟠 Slightly behind", behind: "🔴 Behind", done: "✅ Done" };
 const fmt = (d: string, year = false) => parseDay(d).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) });
@@ -14,17 +14,32 @@ function detail(g: BigGoal) {
   return `${g.steps.filter((s) => s.done).length} of ${g.steps.length} steps`;
 }
 
-/** Week tab → 12 weeks. With readOnly, a leader's view of a member's goals. */
-export function TwelveWeeks({ uid, goals, today, readOnly }: { uid: string; goals: Goal[]; today: string; readOnly?: boolean }) {
+/**
+ * Week tab → 12 weeks. With readOnly, a leader's view of a member's goals.
+ * In a team, everyone shares the team's 12 weeks (team.anchor, then every 12 weeks): a member's own 12 weeks
+ * that started on another date are moved to the team's, keeping goals and progress.
+ */
+export function TwelveWeeks({ uid, goals, today, readOnly, team }: {
+  uid: string; goals: Goal[]; today: string; readOnly?: boolean; team?: { anchor: string; name: string } | null;
+}) {
   const { cycles, bigGoals, loaded } = useTwelve(uid);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const cycle = cycles[cycles.length - 1];
+  const teamStart = team ? teamCycleStart(team.anchor, today) : null;
+  const moving = useRef("");
+  useEffect(() => {
+    if (readOnly || !loaded || !cycle || !teamStart || cycle.start === teamStart || cycleOver(cycle, today)) return;
+    const key = cycle.id + teamStart;
+    if (moving.current === key) return;
+    moving.current = key;
+    moveCycle(uid, cycle, teamStart).catch(() => { moving.current = ""; });
+  }, [readOnly, loaded, cycle, teamStart, today, uid]);
   if (!loaded) return <div className="empty"><div className="spinner" /></div>;
 
-  const cycle = cycles[cycles.length - 1];
-  if (!cycle) return readOnly ? <p className="muted">No 12-week goals yet.</p> : <StartCycle uid={uid} today={today} />;
+  if (!cycle) return readOnly ? <p className="muted">No 12-week goals yet.</p> : <StartCycle uid={uid} today={today} team={team ?? null} teamStart={teamStart} />;
   const mine = bigGoals.filter((g) => g.cycleId === cycle.id);
-  if (cycleOver(cycle, today) && !readOnly) return <Review uid={uid} cycle={cycle} goals={mine} today={today} />;
+  if (cycleOver(cycle, today) && !readOnly) return <Review uid={uid} cycle={cycle} goals={mine} today={today} start={teamStart} />;
 
   const started = today >= cycle.start;
   const elapsed = started ? cycleElapsed(cycle, today) : 0;
@@ -34,6 +49,13 @@ export function TwelveWeeks({ uid, goals, today, readOnly }: { uid: string; goal
 
   return (
     <div className="twelve">
+      {!readOnly && cycle.movedFrom && (
+        <div className="moved-note">
+          <b>📅 Your 12 weeks now start on {fmt(cycle.start)}</b>
+          <span>{team ? `The whole ${team.name} starts together. ` : ""}Your goals and progress are kept, and weekly actions now run until {fmt(cycleEnd(cycle))}.</span>
+          <button className="link" onClick={() => dismissMoved(uid, cycle)}>Got it</button>
+        </div>
+      )}
       <div className="cycle-card">
         <div className="cycle-top">
           <b>{started ? `Week ${Math.min(12, cycleWeek(cycle, today))} of 12` : `Starts ${fmt(cycle.start)}`}</b>
@@ -54,7 +76,7 @@ export function TwelveWeeks({ uid, goals, today, readOnly }: { uid: string; goal
             <div className="bg-top"><b>{g.title}</b><span className="bg-pct">{Math.round(p * 100)}%</span></div>
             {g.why && <div className="muted small">{g.why}</div>}
             <div className="bar thin"><div style={{ width: `${p * 100}%` }} /></div>
-            <div className="bg-bottom small"><span>{detail(g)}</span><span className={`track ${trackOf(p, elapsed)}`}>{started ? TRACK[trackOf(p, elapsed)] : ""}</span></div>
+            <div className="bg-bottom small"><span>{detail(g)}</span><span className={`track ${started ? trackOf(p, elapsed) : ""}`}>{started ? TRACK[trackOf(p, elapsed)] : `Starts ${fmt(cycle.start)}`}</span></div>
           </button>
         );
       })}
@@ -66,9 +88,24 @@ export function TwelveWeeks({ uid, goals, today, readOnly }: { uid: string; goal
   );
 }
 
-function StartCycle({ uid, today }: { uid: string; today: string }) {
+function StartCycle({ uid, today, team, teamStart }: { uid: string; today: string; team: { name: string } | null; teamStart: string | null }) {
   const thisMon = weekOf(today);
   const nextMon = addDays(thisMon, 7);
+  if (team && teamStart) {
+    const begun = today >= teamStart;
+    const end = addDays(teamStart, 12 * 7 - 1);
+    return (
+      <div className="empty">
+        <div className="big">🗓️</div>
+        <p><b>Plan your next 12 weeks</b><br />The {team.name}'s 12 weeks run <b>{fmt(teamStart)} – {fmt(end)}</b>
+          {begun ? <> (now in week {cycleWeek({ id: "", start: teamStart, createdAt: 0 }, today)} of 12)</> : null}. Pick up to 5 goals and see whether you're on track.</p>
+        <div className="actions center-actions">
+          <button className="primary" onClick={() => startCycle(uid, teamStart)}>{begun ? "Join the team's 12 weeks" : `Start with the team on ${fmt(teamStart)}`}</button>
+        </div>
+        {!begun && <p className="muted small">You can add your goals now. “On track” shows from {fmt(teamStart)}.</p>}
+      </div>
+    );
+  }
   return (
     <div className="empty">
       <div className="big">🗓️</div>
@@ -213,7 +250,7 @@ function GoalDetail({ uid, g, cycle, goals, today, onBack }: { uid: string; g: B
   );
 }
 
-function Review({ uid, cycle, goals, today }: { uid: string; cycle: Cycle; goals: BigGoal[]; today: string }) {
+function Review({ uid, cycle, goals, today, start }: { uid: string; cycle: Cycle; goals: BigGoal[]; today: string; start: string | null }) {
   const unfinished = goals.filter((g) => bigProgress(g) < 1);
   const [carry, setCarry] = useState<string[]>(unfinished.map((g) => g.id));
   const done = goals.filter((g) => bigProgress(g) >= 1).length;
@@ -237,7 +274,7 @@ function Review({ uid, cycle, goals, today }: { uid: string; cycle: Cycle; goals
           )}
         </div>
       ))}
-      <button className="primary wide" onClick={() => startCycle(uid, weekOf(today), goals.filter((g) => carry.includes(g.id)))}>
+      <button className="primary wide" onClick={() => startCycle(uid, start ?? weekOf(today), goals.filter((g) => carry.includes(g.id)))}>
         Start the next 12 weeks
       </button>
     </div>

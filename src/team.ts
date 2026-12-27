@@ -21,6 +21,8 @@ export interface Team {
   ownerTitle: string;
   /** "HH:MM", the daily check-in deadline. */
   checkInDeadline: string;
+  /** Monday the team's first 12 weeks start; later ones follow every 12 weeks. Unset = DEFAULT_TEAM_START. */
+  twelveStart?: string;
   createdAt: number;
 }
 
@@ -269,7 +271,7 @@ export async function addOffice(uid: string, team: Team, name: string, order: nu
   await b.commit();
 }
 
-export function updateTeam(teamId: string, patch: Partial<Pick<Team, "name" | "ownerName" | "ownerTitle" | "checkInDeadline">>) {
+export function updateTeam(teamId: string, patch: Partial<Pick<Team, "name" | "ownerName" | "ownerTitle" | "checkInDeadline" | "twelveStart">>) {
   return updateDoc(teamRef(teamId), patch);
 }
 
