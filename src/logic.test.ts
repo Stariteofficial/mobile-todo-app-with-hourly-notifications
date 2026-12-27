@@ -79,7 +79,7 @@ it("labels repeats", () => {
   expect(repeatLabel([5, 1, 0])).toBe("Mon, Fri, Sun");
 });
 
-import { Goal, goalCarriedWeeks, isGoalDone, weekOf, weekSummary, weekView, weeklyNudge } from "./logic";
+import { Goal, goalCarriedWeeks, isGoalDone, weekOf, weekSummary, weekView, weeklyNudge, weeklyNudges } from "./logic";
 
 let gn = 0;
 const goal = (p: Partial<Goal>): Goal => ({
@@ -120,6 +120,14 @@ describe("weekly goals", () => {
     expect(n && [n.at.getDay(), n.at.getHours(), n.at.getDate()]).toEqual([0, 18, 27]);
     expect(weeklyNudge([goal({ count: 1, doneWeek: "2026-12-21" })], s, new Date(2026, 11, 22, 10))).toBeNull();
     expect(weeklyNudge([goal({})], { ...s, weeklyNudge: false }, new Date(2026, 11, 22, 10))).toBeNull();
+  });
+  it("also nudges on Friday at 5:30 PM, and each can be turned off", () => {
+    const s = { ...DEFAULT_SETTINGS };
+    const at = (n: { at: Date }) => [n.at.getDay(), n.at.getHours(), n.at.getMinutes(), n.at.getDate()];
+    expect(weeklyNudges([goal({})], s, new Date(2026, 11, 22, 10)).map(at)).toEqual([[5, 17, 30, 25], [0, 18, 0, 27]]);
+    expect(weeklyNudges([goal({})], s, new Date(2026, 11, 25, 18)).map(at)).toEqual([[0, 18, 0, 27], [5, 17, 30, 1]]);
+    expect(weeklyNudges([goal({})], { ...s, fridayNudge: false }, new Date(2026, 11, 22, 10)).map(at)).toEqual([[0, 18, 0, 27]]);
+    expect(weeklyNudges([goal({ count: 1, doneWeek: "2026-12-21" })], s, new Date(2026, 11, 22, 10))).toEqual([]);
   });
 });
 

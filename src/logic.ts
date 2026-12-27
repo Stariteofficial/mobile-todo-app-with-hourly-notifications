@@ -32,6 +32,8 @@ export interface Settings {
   pausedUntil: number;
   /** Sunday 6 PM reminder when weekly goals are left. */
   weeklyNudge: boolean;
+  /** Friday 5:30 PM reminder when weekly goals are left (missing = on). */
+  fridayNudge?: boolean;
   /** Team members: one "finish your list" reminder a day at this time ("HH:MM"), if not checked out yet. */
   checkOutReminder: string | null;
 }
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quietEnd: 8,
   pausedUntil: 0,
   weeklyNudge: true,
+  fridayNudge: true,
   checkOutReminder: "17:00",
 };
 
@@ -310,14 +313,26 @@ export function weekLabel(week: string): string {
 
 /** Next Sunday 6 PM nudge for unfinished weekly goals (null if none due). */
 export function weeklyNudge(goals: Goal[], s: Settings, now: Date): { at: Date; left: number } | null {
-  if (!s.remindersOn || !s.weeklyNudge) return null;
-  const at = new Date(now);
-  at.setHours(18, 0, 0, 0);
-  at.setDate(at.getDate() + ((7 - at.getDay()) % 7)); // this or next Sunday
-  if (at <= now) at.setDate(at.getDate() + 7);
-  const week = weekOf(dayKey(at));
-  const left = weekView(goals, week).active.length;
-  return left > 0 ? { at, left } : null;
+  return weeklyNudges(goals, s, now).find((n) => n.kind === "sunday") ?? null;
+}
+
+/** The next Friday 5:30 PM and Sunday 6 PM reminders, for the ones that are on and have weekly goals left. */
+export function weeklyNudges(goals: Goal[], s: Settings, now: Date): { at: Date; left: number; kind: "friday" | "sunday" }[] {
+  if (!s.remindersOn) return [];
+  const next = (day: number, h: number, m: number) => {
+    const at = new Date(now);
+    at.setHours(h, m, 0, 0);
+    at.setDate(at.getDate() + ((day - at.getDay() + 7) % 7));
+    if (at <= now) at.setDate(at.getDate() + 7);
+    return at;
+  };
+  const out: { at: Date; left: number; kind: "friday" | "sunday" }[] = [];
+  if (s.fridayNudge !== false) out.push({ at: next(5, 17, 30), left: 0, kind: "friday" });
+  if (s.weeklyNudge) out.push({ at: next(0, 18, 0), left: 0, kind: "sunday" });
+  return out
+    .map((n) => ({ ...n, left: weekView(goals, weekOf(dayKey(n.at))).active.length }))
+    .filter((n) => n.left > 0)
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 // ---------- Team check-in and check-out ----------

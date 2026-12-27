@@ -7,7 +7,7 @@ import { App as CapApp } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { auth } from "./firebase";
 import {
-  Goal, Settings, Task, activeOn, addDays, checkOutReminderAt, isBirthday, nextBirthday, parseDay, checkInReminders, dayKey, deadlineLabel, isQuietHour, reminderText, upcomingReminders, weeklyNudge,
+  Goal, Settings, Task, activeOn, addDays, checkOutReminderAt, isBirthday, nextBirthday, parseDay, checkInReminders, dayKey, deadlineLabel, isQuietHour, reminderText, upcomingReminders, weeklyNudges,
 } from "./logic";
 
 /** Team members: when to remind them to check in. */
@@ -122,12 +122,12 @@ let lastScheduleKey = "";
 async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[], checkIn: CheckInInfo) {
   await initAndroid();
   const slots = upcomingReminders(tasks, settings, new Date(), SCHEDULE_AHEAD);
-  const nudge = weeklyNudge(goals, settings, new Date());
+  const nudges = weeklyNudges(goals, settings, new Date());
   const checks = checkIn && checkIn.checkIns !== false && settings.remindersOn ? checkInReminders(new Date(), checkIn.deadline, checkIn.freeDay, checkIn.checkedInToday) : [];
   const bday = birthdayAt(checkIn?.birthday);
   const outAt = checkIn && checkIn.checkIns !== false
     ? checkOutReminderAt(settings.checkOutReminder, new Date(), checkIn.freeDay, checkIn.checkedInToday, !!checkIn.checkedOutToday) : null;
-  const key = JSON.stringify([slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]), nudge && [nudge.at.getTime(), nudge.left], checks.map((d) => d.getTime()), bday?.getTime(), outAt?.getTime()]);
+  const key = JSON.stringify([slots.map((s) => [s.at.getTime(), s.tasks.map((t) => t.id + t.title + t.starred)]), nudges.map((n) => [n.at.getTime(), n.left]), checks.map((d) => d.getTime()), bday?.getTime(), outAt?.getTime()]);
   if (key === lastScheduleKey) return;
   lastScheduleKey = key;
 
@@ -135,7 +135,7 @@ async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[],
   if (pending.notifications.length) {
     await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
   }
-  if ((await permissionState()) !== "granted" || (!slots.length && !nudge && !checks.length && !bday && !outAt)) return;
+  if ((await permissionState()) !== "granted" || (!slots.length && !nudges.length && !checks.length && !bday && !outAt)) return;
   // Exact timing needs the "Alarms & reminders" permission; without it Android may deliver a few minutes late.
   const exact = (await exactAlarmState()) === "granted";
   await LocalNotifications.schedule({
@@ -169,20 +169,20 @@ async function scheduleAndroid(tasks: Task[], settings: Settings, goals: Goal[],
       notifications: [{ id: 4000, ...birthdayText(checkIn?.name), schedule: { at: bday, allowWhileIdle: true }, isExactNotification: exact, channelId: CHANNEL, smallIcon: "ic_stat_todo" }],
     });
   }
-  if (nudge) {
+  if (nudges.length) {
     await LocalNotifications.schedule({
-      notifications: [{
-        id: 2000, ...nudgeText(nudge.left), schedule: { at: nudge.at, allowWhileIdle: true },
+      notifications: nudges.map((n) => ({
+        id: n.kind === "friday" ? 2001 : 2000, ...nudgeText(n.left, n.kind), schedule: { at: n.at, allowWhileIdle: true },
         isExactNotification: exact, channelId: CHANNEL, smallIcon: "ic_stat_todo",
-      }],
+      })),
     });
   }
 }
 
-function nudgeText(left: number) {
+function nudgeText(left: number, kind: "friday" | "sunday" = "sunday") {
   return {
     title: left === 1 ? "1 weekly goal left" : `${left} weekly goals left`,
-    body: "The week ends tonight. There's still time to finish strong! 💪",
+    body: kind === "friday" ? "The weekend is close. A good push now and you'll finish the week strong! 💪" : "The week ends tonight. There's still time to finish strong! 💪",
   };
 }
 
@@ -242,14 +242,19 @@ function tick() {
     localStorage.setItem("lastBirthday", dayKey(now));
     showNow(birthdayText(checkIn.name), "birthday");
   }
+  // Weekly goals: Friday 5:30 PM and Sunday 6 PM, within 5 minutes of the time, once each.
+  for (const n of weeklyNudges(goals, settings, new Date(now.getTime() - 5 * 60_000))) {
+    if (n.at <= now && localStorage.getItem("lastNudge") !== String(n.at.getTime())) {
+      localStorage.setItem("lastNudge", String(n.at.getTime()));
+      showNow(nudgeText(n.left, n.kind), "weekly");
+    }
+  }
   const hour = new Date(now);
   hour.setMinutes(0, 0, 0);
   const firedKey = "lastReminder";
   if (now.getTime() - hour.getTime() > 5 * 60_000) return; // only within 5 min of the hour
   if (localStorage.getItem(firedKey) === String(hour.getTime())) return;
   localStorage.setItem(firedKey, String(hour.getTime()));
-  const nudge = weeklyNudge(goals, settings, new Date(hour.getTime() - 1000));
-  if (nudge && nudge.at.getTime() === hour.getTime()) showNow(nudgeText(nudge.left), "weekly");
   if (!settings.remindersOn || isQuietHour(hour.getHours(), settings) || hour.getTime() < settings.pausedUntil) return;
   const active = activeOn(tasks, dayKey(hour));
   if (active.length) showNow(reminderText({ at: hour, tasks: active }));

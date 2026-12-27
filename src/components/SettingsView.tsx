@@ -74,6 +74,11 @@ export function SettingsView({ uid, user, settings, tasks, team, update, onTour 
           <input type="checkbox" className="switch" checked={settings.weeklyNudge}
             onChange={(e) => saveSettings(uid, { weeklyNudge: e.target.checked })} />
         </label>
+        <label className="row">
+          <span>Friday 5:30 PM reminder if weekly goals are left</span>
+          <input type="checkbox" className="switch" checked={settings.fridayNudge !== false}
+            onChange={(e) => saveSettings(uid, { fridayNudge: e.target.checked })} />
+        </label>
         <div className="row">
           <span>Quiet hours</span>
           <span className="inline">
