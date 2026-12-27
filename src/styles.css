@@ -464,10 +464,6 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
 /* Team → organization circles */
 .org-switch { display: flex; width: 100%; }
 .org-switch button { flex: 1; }
-.org-crumbs { font-size: 15px; line-height: 1.5; }
-.org-crumbs button.link { padding: 0; font-weight: 600; font-size: 15px; }
-.org-summary { margin-top: 2px; }
-.org-focus { margin-top: 14px; background: var(--card); border-radius: 18px; padding: 18px 14px 16px; display: flex; flex-direction: column; align-items: center; box-shadow: var(--shadow); }
 .org-circle { position: relative; width: 62px; height: 62px; border-radius: 50%; border: 4px solid; display: grid; place-items: center; font-weight: 700; font-size: 19px; background: var(--card); color: var(--text); }
 .org-circle.big { width: 82px; height: 82px; border-width: 5px; font-size: 25px; }
 .org-circle.team { background: var(--accent); color: #fff; border: 0; }
@@ -476,12 +472,7 @@ button.wide { width: 100%; padding: 13px; margin-bottom: 12px; }
 .org-name { font-weight: 700; font-size: 18px; margin-top: 8px; text-align: center; }
 .org-actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
 .org-actions .primary { padding: 8px 16px; }
-.org-stem { width: 2px; height: 18px; background: var(--line); margin: 0 auto; }
 .org-label { margin: 4px 0 10px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; text-align: center; }
-.org-kids { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 4px; }
-.org-kid { width: 31%; display: flex; flex-direction: column; align-items: center; border: 0; background: none; padding: 4px 0; color: inherit; cursor: pointer; }
-.org-kid-name { font-weight: 600; font-size: 14px; margin-top: 6px; }
-.org-kid-state { font-size: 11.5px; margin-top: 1px; }
 .org-loose { display: flex; }
 .org-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 11px; color: var(--muted); margin: 18px 0 6px; }
 .org-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
@@ -569,3 +560,32 @@ img.avatar.fill { border-radius: 50%; }
 .faq-item + .faq-item { border-top: 1px solid var(--line); }
 .faq-item .row { border-bottom: 0; }
 .faq-a { padding: 0 14px 13px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+
+/* Org tree */
+.org-line { background: var(--card); border-radius: 14px; padding: 11px 14px; font-size: 14px; color: var(--muted); margin-top: 12px; box-shadow: var(--shadow); line-height: 1.5; }
+.org-line b { color: var(--text); font-weight: 600; }
+.org-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.org-stats div { background: var(--card); border-radius: 14px; padding: 12px 6px; text-align: center; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; }
+.org-stats b { font-size: 22px; }
+.org-stats span { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.org-empty { margin: 26px 0; }
+.org-canvas { margin-top: 18px; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; padding-bottom: 6px; }
+.org-plane { position: relative; transform-origin: 0 0; }
+.org-lines { position: absolute; inset: 0; }
+.org-lines path { fill: none; stroke: #BFD0D3; stroke-width: 2; }
+.org-node { position: absolute; display: flex; flex-direction: column; align-items: center; }
+.org-node > .org-circle { border-width: 3.5px; padding: 0; cursor: pointer; font-size: 16px; }
+.org-node > .org-circle.me { outline: 2px dashed var(--accent); outline-offset: 5px; font-size: 20px; }
+.org-circle.team { font-size: 24px; }
+.org-dot { position: absolute; right: -2px; top: -2px; width: 13px; height: 13px; border-radius: 50%; border: 2.5px solid var(--bg); }
+.org-node .org-count { font-size: 10.5px; right: -10px; bottom: -6px; background: var(--accent-soft); color: var(--accent); border: 2px solid var(--bg); padding: 1px 7px; }
+.org-more { position: absolute; left: 50%; margin-left: 10px; background: #1F2A2C; color: #fff; border: 2px solid var(--bg); border-radius: 99px; font-size: 12px; font-weight: 700; padding: 2px 8px; cursor: pointer; z-index: 1; }
+.org-node-name { font-size: 13px; font-weight: 600; margin-top: 6px; white-space: nowrap; max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
+.org-node-name.wide { max-width: none; overflow: visible; }
+.org-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.org-zoom { display: flex; gap: 6px; flex: none; }
+.org-zoom button { width: 34px; height: 34px; padding: 0; border-radius: 10px; font-size: 18px; font-weight: 600; }
+.sheet-back { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 90; display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background: var(--card); width: 100%; max-width: 560px; border-radius: 22px 22px 0 0; padding: 22px 18px max(22px, env(safe-area-inset-bottom)); }
+.org-sheet { display: flex; flex-direction: column; align-items: center; }
+.org-sheet .org-circle.big { width: 82px; height: 82px; }

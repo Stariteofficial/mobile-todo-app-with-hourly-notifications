@@ -2,7 +2,7 @@
 // Once the sponsor accepts, they and everyone above them in the line can see the member's day and goals,
 // send them tasks and goals, and WhatsApp them. Only the overall team leader can change a sponsor after that.
 import { Avatar } from "./Avatar";
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { MemberStatus, checkState, downlineOf, firstName, parseDay } from "../../logic";
 import {
   Member, TeamState, acceptSponsee, askSponsor, cancelSponsor, copyText, isLeader, mySponsorCode, openExternal, setSponsor,
@@ -145,8 +145,7 @@ export function SponsorView({ t, today, header }: { t: TeamState; today: string;
   const people = useMyPeople(t);
   const list = people.map((p) => p.m);
   const [mode, setModeState] = useState<"mine" | "team">(() => (owner && localStorage.getItem(ORG_MODE) === "team" ? "team" : "mine"));
-  const setMode = (m: "mine" | "team") => { setModeState(m); localStorage.setItem(ORG_MODE, m); setFocus(null); };
-  const [focus, setFocus] = useState<string | null>(null); // null = the top (you, or the whole team)
+  const setMode = (m: "mine" | "team") => { setModeState(m); localStorage.setItem(ORG_MODE, m); };
   const [person, setPerson] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [report, setReport] = useState(false);
@@ -170,7 +169,7 @@ export function SponsorView({ t, today, header }: { t: TeamState; today: string;
           <button className={mode === "team" ? "on" : ""} onClick={() => setMode("team")}>Whole team</button>
         </div>
       )}
-      <OrgTree t={t} today={today} mode={mode} focus={focus} setFocus={setFocus} statuses={statuses} onOpen={setPerson} />
+      <OrgTree key={mode} t={t} today={today} mode={mode} statuses={statuses} onOpen={setPerson} />
       {mode === "mine" && people.length > 0 && (
         <>
           <button className="report-link" onClick={() => setReport(true)}>
@@ -187,10 +186,13 @@ export function SponsorView({ t, today, header }: { t: TeamState; today: string;
 const ORG_MODE = "lumitrack.orgMode";
 const TEAM = "__team__";
 const RING: Record<string, string> = { out: "#22A06B", in: "#0E7C86", late: "#E8833A", none: "#B8C0C4", free: "#B8C0C4", empty: "#B8C0C4" };
+// Tree layout, in pixels at 100% zoom.
+const COL = 64, ROW = 100, PAD = 8;
 
-function OrgTree({ t, today, mode, focus, setFocus, statuses, onOpen }: {
-  t: TeamState; today: string; mode: "mine" | "team"; focus: string | null; setFocus: (u: string | null) => void;
-  statuses: Record<string, MemberStatus>; onOpen: (uid: string) => void;
+type Node = { id: string; m: Member | null; kids: Node[]; hidden: number; depth: number; x: number };
+
+function OrgTree({ t, today, mode, statuses, onOpen }: {
+  t: TeamState; today: string; mode: "mine" | "team"; statuses: Record<string, MemberStatus>; onOpen: (uid: string) => void;
 }) {
   const me = t.me!;
   const deadline = t.team?.checkInDeadline ?? "12:00";
@@ -199,104 +201,135 @@ function OrgTree({ t, today, mode, focus, setFocus, statuses, onOpen }: {
   const linked = (m: Member) => m.sponsorStatus === "accepted" && !!m.sponsorUid && !!byId(m.sponsorUid);
   const kidsOf = (u: string) => active.filter((m) => linked(m) && m.sponsorUid === u).sort((a, b) => a.name.localeCompare(b.name));
   const under = (u: string) => downlineOf(u, active).length;
-  const rootId = mode === "team" ? TEAM : me.uid;
-  const at = focus && (focus === TEAM || byId(focus)) ? focus : rootId;
-
-  // The path from the top to the circle in focus.
-  const path: string[] = [];
-  for (let u: string | undefined = at; u && u !== rootId; u = byId(u)?.sponsorStatus === "accepted" ? byId(u)?.sponsorUid ?? undefined : undefined) {
-    path.unshift(u);
-    if (path.length > 100) break;
-    if (mode === "team" && !linked(byId(u)!)) break;
-  }
-  path.unshift(rootId);
-
   const state = (m: Member) => checkState(statuses[m.uid], today, deadline, m.freeDay);
   const warn = (m: Member) => state(m) === "none" && missedFor(m, statuses[m.uid], today) >= 3;
-  const label = (u: string) => (u === TEAM ? t.team?.name ?? "Team" : u === me.uid ? "You" : first(byId(u)?.name ?? ""));
+  const office = (m: Member) => t.offices.find((o) => o.id === m.officeId)?.name;
+
+  const [open, setOpen] = useState<Set<string>>(new Set()); // folded branches the person opened
+  const [picked, setPicked] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<number | null>(null); // null = fit to the screen
+  const box = useRef<HTMLDivElement>(null);
+  const [boxW, setBoxW] = useState(340);
 
   const tops = active.filter((m) => !linked(m) && under(m.uid) > 0).sort((a, b) => under(b.uid) - under(a.uid));
   const loose = active.filter((m) => !linked(m) && under(m.uid) === 0 && m.role !== "owner");
-  const kids = at === TEAM ? tops : kidsOf(at);
-  const focusM = at === TEAM ? null : byId(at)!;
+  const limit = mode === "team" ? 2 : 3; // levels shown below the top before branches fold
 
-  const inScope = at === TEAM ? active : focusM ? [focusM, ...downlineOf(focusM.uid, active).map((d) => byId(d.uid)!)] : [];
-  const checkedIn = inScope.filter((m) => ["in", "late", "out"].includes(state(m))).length;
-  const summary = at === TEAM
-    ? `${active.length} members · ${tops.length} ${tops.length === 1 ? "organization" : "organizations"} · ${inScope.length - checkedIn} not checked in`
-    : `${at === me.uid ? "You" : first(focusM!.name)} · ${under(at)} ${under(at) === 1 ? "person" : "people"}${at === me.uid ? ` · ${kids.length} sponsored by you` : ""} · ${inScope.filter((m) => m.uid !== at && ["in", "late", "out"].includes(state(m))).length} checked in today`;
-  const upline = mode === "mine" && at === me.uid ? [...(me.sponsorLine ?? [])].reverse().map((u) => byId(u)?.name).filter(Boolean) : [];
+  // Build the visible tree, then place it: leaves side by side, each parent centred over its children.
+  let leaf = 0;
+  const seen = new Set<string>();
+  const build = (id: string, m: Member | null, depth: number): Node => {
+    seen.add(id);
+    let kids = id === TEAM ? tops : kidsOf(id).filter((k) => !seen.has(k.uid));
+    let hidden = 0;
+    if (depth >= limit && kids.length && !open.has(id)) { hidden = under(id); kids = []; }
+    const n: Node = { id, m, kids: kids.map((k) => build(k.uid, k, depth + 1)), hidden, depth, x: 0 };
+    n.x = n.kids.length ? (n.kids[0].x + n.kids[n.kids.length - 1].x) / 2 : leaf++;
+    return n;
+  };
+  const root = mode === "team" ? build(TEAM, null, 0) : build(me.uid, me, 0);
+  const all: Node[] = [];
+  const walk = (n: Node) => { all.push(n); n.kids.forEach(walk); };
+  walk(root);
+  const depthMax = Math.max(...all.map((n) => n.depth));
+  const w = Math.max(1, leaf) * COL + PAD * 2, h = (depthMax + 1) * ROW + 10;
+  const px = (n: Node) => PAD + n.x * COL + COL / 2;
+  const py = (n: Node) => n.depth * ROW;
+  const size = (n: Node) => (n.depth === 0 ? 66 : 50);
 
-  const Circle = ({ m, big }: { m: Member; big?: boolean }) => (
-    <span className={`org-circle ${big ? "big" : ""}`} style={{ borderColor: RING[state(m)] }}>
-      <Avatar uid={m.uid} name={m.name} className="fill" />
-      {!big && under(m.uid) > 0 && <span className="org-count">{under(m.uid)}</span>}
-      {warn(m) && <span className="org-warn" title="No check-in for 3+ days">⚠</span>}
-    </span>
-  );
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setBoxW(el.clientWidth);
+    measure();
+    window.addEventListener("resize", measure);
+    // Pinch to zoom on touch screens.
+    let d0 = 0, z0 = 1;
+    const dist = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const start = (e: TouchEvent) => { if (e.touches.length === 2) { d0 = dist(e); z0 = Number(el.dataset.zoom) || 1; } };
+    const move = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || !d0) return;
+      e.preventDefault();
+      setZoom(Math.min(1.6, Math.max(0.45, z0 * (dist(e) / d0))));
+    };
+    const end = () => { d0 = 0; };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end);
+    return () => { window.removeEventListener("resize", measure); el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); };
+  }, []);
+  const fit = Math.max(0.72, Math.min(1.15, boxW / w));
+  const z = zoom ?? fit;
+
+  // The numbers at the top.
+  const inMine = [me, ...downlineOf(me.uid, active).map((d) => byId(d.uid)!).filter(Boolean)];
+  const below = inMine.slice(1);
+  const done = below.filter((m) => ["in", "late", "out"].includes(state(m))).length;
+  const stats: [string, string][] = mode === "team"
+    ? [[String(active.length), active.length === 1 ? "member" : "members"], [String(tops.length), tops.length === 1 ? "organization" : "organizations"], [String(loose.length), "no sponsor yet"]]
+    : [[String(below.length), "in your organization"], [String(kidsOf(me.uid).length), "sponsored by you"], [`${done}/${below.length}`, "checked in today"]];
+  const upline = mode === "mine" ? [...(me.sponsorLine ?? [])].reverse().map((u) => byId(u)?.name).filter(Boolean) as string[] : [];
+  const pickedM = picked ? byId(picked) : null;
 
   return (
     <div className="org">
-      <div className="org-crumbs">
-        {upline.length > 0 && <span className="muted">Your line: {upline.join(" › ")} › </span>}
-        {path.map((u, i) => i === path.length - 1
-          ? <b key={u}>{label(u)}</b>
-          : <span key={u}><button className="link" onClick={() => setFocus(u)}>{label(u)}</button> › </span>)}
-      </div>
-      <div className="muted small org-summary">{summary}</div>
-
-      <div className="org-focus">
-        {focusM ? <Circle m={focusM} big /> : <span className="org-circle big team">{initials(t.team?.name ?? "Team")}</span>}
-        <div className="org-name">{focusM ? (focusM.uid === me.uid ? "You" : focusM.name) : t.team?.name}</div>
-        <div className="muted small center">
-          {focusM
-            ? <>{warn(focusM) ? `No check-in for ${missedFor(focusM, statuses[focusM.uid], today)} days` : stateText(state(focusM), statuses[focusM.uid]) || "Not checked in"}
-                {t.offices.find((o) => o.id === focusM.officeId) ? ` · ${t.offices.find((o) => o.id === focusM.officeId)!.name}` : ""}</>
-            : t.offices.map((o) => o.name).join(" and ")}
-        </div>
-        {focusM && focusM.uid !== me.uid && (
-          <div className="org-actions">
-            <WhatsAppChip teamId={t.teamId!} m={focusM} />
-            <button className="primary" onClick={() => onOpen(focusM.uid)}>View day</button>
-          </div>
-        )}
-      </div>
-
-      {kids.length > 0 ? (
-        <>
-          <div className="org-stem" />
-          <div className="org-label">
-            {at === TEAM ? `Top of each organization · ${kids.length}` : at === me.uid ? `Sponsored by you · ${kids.length}` : `Sponsored by ${first(focusM!.name)} · ${kids.length}`}
-          </div>
-          <div className="org-kids">
-            {kids.map((m) => (
-              <button key={m.uid} className="org-kid" onClick={() => setFocus(m.uid)}>
-                <Circle m={m} />
-                <span className="org-kid-name">{m.uid === me.uid ? "You" : first(m.name)}</span>
-                <span className="muted org-kid-state">{warn(m) ? `No check-in ${missedFor(m, statuses[m.uid], today)} days` : STATE_SHORT[state(m)]}</span>
-              </button>
-            ))}
-          </div>
-          <p className="muted small center">Tap someone to see the people under them.</p>
-        </>
-      ) : (
-        <p className="muted small center">
-          {at === me.uid ? "No one yet. Share your sponsor code from Settings → Team → My sponsor." : at === TEAM ? "No one has a sponsor yet." : `${first(focusM!.name)} hasn't sponsored anyone yet.`}
-        </p>
+      {upline.length > 0 && (
+        <div className="org-line">Your line: {upline.map((n, i) => <span key={i}><b>{n}</b> → </span>)}<b>You</b></div>
       )}
+      <div className="org-stats">
+        {stats.map(([n, l]) => <div key={l}><b>{n}</b><span>{l}</span></div>)}
+      </div>
 
-      {at === TEAM && loose.length > 0 && (
+      {all.length === 1 ? (
+        <p className="muted small center org-empty">
+          {mode === "team" ? "No one has a sponsor yet." : "No one yet. Share your sponsor code from Settings → Team → My sponsor."}
+        </p>
+      ) : (
         <>
-          <div className="org-label">No sponsor yet · {loose.length}</div>
-          <div className="card-group">
-            {loose.sort((a, b) => a.name.localeCompare(b.name)).map((m) => (
-              <div key={m.uid} className="row org-loose">
-                <Avatar uid={m.uid} name={m.name} />
-                <span className="member-name"><b>{m.uid === me.uid ? "You" : m.name}</b>{t.offices.find((o) => o.id === m.officeId) ? <span className="muted"> · {t.offices.find((o) => o.id === m.officeId)!.name}</span> : null}
-                  <SponsorAdmin t={t} m={m} />
-                </span>
+          <div className="org-canvas" ref={box} data-zoom={z}>
+            <div style={{ width: w * z, height: h * z, margin: w * z < boxW ? "0 auto" : undefined }}>
+              <div className="org-plane" style={{ width: w, height: h, transform: `scale(${z})` }}>
+                <svg width={w} height={h} className="org-lines">
+                  {all.flatMap((n) => n.kids.map((k) => {
+                    const x1 = px(n), y1 = py(n) + size(n) + 26, x2 = px(k), y2 = py(k) - 4, my = (y1 + y2) / 2;
+                    return <path key={n.id + k.id} d={`M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`} />;
+                  }))}
+                </svg>
+                {all.map((n) => {
+                  const m = n.m;
+                  const left = px(n) - COL / 2, top = py(n);
+                  if (!m) return (
+                    <div key={n.id} className="org-node" style={{ left, top, width: COL }}>
+                      <span className="org-circle team" style={{ width: size(n), height: size(n) }}>{initials(t.team?.name ?? "Team")}</span>
+                      <span className="org-node-name wide">{t.team?.name ?? "Team"}</span>
+                    </div>
+                  );
+                  const st = state(m);
+                  return (
+                    <div key={n.id} className="org-node" style={{ left, top, width: COL }}>
+                      <button className={`org-circle ${n.depth === 0 && mode === "mine" ? "me" : ""}`} style={{ width: size(n), height: size(n), borderColor: RING[st] }}
+                        onClick={() => setPicked(m.uid)} aria-label={m.name}>
+                        <Avatar uid={m.uid} name={m.name} className="fill" />
+                        <span className="org-dot" style={{ background: RING[st] }} />
+                        {warn(m) && <span className="org-warn" title="No check-in for 3+ days">⚠</span>}
+                        {n.kids.length > 0 && n.depth > 0 && <span className="org-count">{under(m.uid)}</span>}
+                      </button>
+                      {n.hidden > 0 && (
+                        <button className="org-more" style={{ top: size(n) - 14 }} onClick={() => setOpen(new Set(open).add(n.id))} aria-label={`Show ${n.hidden} more`}>+{n.hidden}</button>
+                      )}
+                      <span className={`org-node-name ${n.depth === 0 ? "wide" : ""}`}>{m.uid === me.uid ? "You" : first(m.name)}</span>
+                    </div>
+                  );
+                })}
               </div>
-            ))}
+            </div>
+          </div>
+          <div className="org-tools">
+            <span className="muted small">{all.some((n) => n.hidden) ? "Tap +N to open a branch · " : ""}{w * z > boxW ? "swipe to see more · " : ""}pinch to zoom</span>
+            <span className="org-zoom">
+              <button onClick={() => setZoom(Math.max(0.45, z - 0.15))} aria-label="Zoom out">−</button>
+              <button onClick={() => setZoom(Math.min(1.6, z + 0.15))} aria-label="Zoom in">+</button>
+            </span>
           </div>
         </>
       )}
@@ -305,6 +338,41 @@ function OrgTree({ t, today, mode, focus, setFocus, statuses, onOpen }: {
         <span><i style={{ background: RING.out }} />Checked out</span><span><i style={{ background: RING.in }} />Checked in</span>
         <span><i style={{ background: RING.late }} />Late</span><span><i style={{ background: RING.none }} />Not yet</span><span>⚠ 3+ days</span>
       </div>
+
+      {mode === "team" && loose.length > 0 && (
+        <>
+          <div className="org-label">No sponsor yet · {loose.length}</div>
+          <div className="card-group">
+            {loose.sort((a, b) => a.name.localeCompare(b.name)).map((m) => (
+              <div key={m.uid} className="row org-loose">
+                <Avatar uid={m.uid} name={m.name} />
+                <span className="member-name"><b>{m.name}</b>{office(m) ? <span className="muted"> · {office(m)}</span> : null}
+                  <SponsorAdmin t={t} m={m} />
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {pickedM && (
+        <div className="sheet-back" onClick={() => setPicked(null)}>
+          <div className="sheet org-sheet" onClick={(e) => e.stopPropagation()}>
+            <span className="org-circle big" style={{ borderColor: RING[state(pickedM)] }}><Avatar uid={pickedM.uid} name={pickedM.name} className="fill" /></span>
+            <div className="org-name">{pickedM.uid === me.uid ? "You" : pickedM.name}</div>
+            <div className="muted small center">
+              {warn(pickedM) ? `No check-in for ${missedFor(pickedM, statuses[pickedM.uid], today)} days` : stateText(state(pickedM), statuses[pickedM.uid]) || "Not checked in"}
+              {office(pickedM) ? ` · ${office(pickedM)}` : ""}
+              {under(pickedM.uid) ? ` · ${under(pickedM.uid)} in their organization` : ""}
+            </div>
+            <div className="org-actions">
+              {pickedM.uid !== me.uid && <WhatsAppChip teamId={t.teamId!} m={pickedM} />}
+              {pickedM.uid !== me.uid && <button className="primary" onClick={() => { setPicked(null); onOpen(pickedM.uid); }}>View day</button>}
+              <button onClick={() => setPicked(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
