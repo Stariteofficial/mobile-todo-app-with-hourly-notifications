@@ -7,15 +7,15 @@ type Target = { kind: "office"; id: string } | { kind: "all" } | { kind: "people
 
 /** Assign a daily task or a weekly goal to an office, everyone, or chosen people. */
 /** `sponsees`: assigning as a sponsor, to the people below you in your sponsor line. */
-export function AssignForm({ t, today, onDone, sponsees }: { t: TeamState; today: string; onDone: () => void; sponsees?: Member[] }) {
+export function AssignForm({ t, today, onDone, sponsees, preset }: { t: TeamState; today: string; onDone: () => void; sponsees?: Member[]; preset?: string[] }) {
   const me = t.me!;
   const team = t.team!;
   const owner = me.role === "owner";
   const mine = officesLedBy(me, t.offices);
   const [kind, setKind] = useState<"task" | "goal">("task");
   const [title, setTitle] = useState("");
-  const [target, setTarget] = useState<Target>(sponsees ? { kind: "all" } : { kind: "office", id: mine[0]?.id ?? "" });
-  const [people, setPeople] = useState<string[]>([]);
+  const [target, setTarget] = useState<Target>(preset?.length ? { kind: "people" } : sponsees ? { kind: "all" } : { kind: "office", id: mine[0]?.id ?? "" });
+  const [people, setPeople] = useState<string[]>(preset ?? []);
   const [date, setDate] = useState(today);
   const [repeatDays, setRepeatDays] = useState<number[] | null>(null);
   const [times, setTimes] = useState(1);
@@ -164,17 +164,20 @@ export function AssignForm({ t, today, onDone, sponsees }: { t: TeamState; today
 }
 
 /** Tasks and goals you (or, for the owner, any leader) assigned, with who has done them. */
-export function AssignedList({ t, list, today, onNew }: { t: TeamState; list: Assignment[]; today: string; onNew: () => void }) {
+export function AssignedList({ t, list, today, onNew, limit }: { t: TeamState; list: Assignment[]; today: string; onNew?: () => void; limit?: number }) {
   const me = t.me!;
   const owner = me.role === "owner";
   const shown = owner ? list : list.filter((a) => a.by === me.uid);
+  const [all, setAll] = useState(false);
+  const visible = limit && !all ? shown.slice(0, limit) : shown;
   return (
     <>
-      <button className="primary wide" onClick={onNew}>+ Assign a task or weekly goal</button>
-      {shown.length === 0 && <p className="muted center">Nothing assigned yet.</p>}
+      {onNew && <button className="primary wide" onClick={onNew}>+ Assign a task or weekly goal</button>}
+      {shown.length === 0 && <p className="muted small">Nothing sent yet. Tap + to send a task or weekly goal.</p>}
       <div className="card-group">
-        {shown.map((a) => <AssignedRow key={a.id} t={t} a={a} today={today} />)}
+        {visible.map((a) => <AssignedRow key={a.id} t={t} a={a} today={today} />)}
       </div>
+      {visible.length < shown.length && <button className="link see-all" onClick={() => setAll(true)}>See all {shown.length}</button>}
     </>
   );
 }

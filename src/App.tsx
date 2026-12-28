@@ -19,7 +19,7 @@ import { useUpdate } from "./update";
 import { HistoryIcon, SettingsIcon, TeamIcon, TodayIcon, WeekIcon } from "./components/Icons";
 import { TeamView } from "./components/team/TeamView";
 import { healMySponsor, isLeader, officesLedBy, saveBoard, saveStatus, useAnnouncements, useEvents, useOnBoard, useTeam } from "./team";
-import { SponsorView, useMyPeople } from "./components/team/Sponsor";
+import { useMyPeople } from "./components/team/Sponsor";
 import { TeamCards } from "./components/team/TeamCards";
 import { Leaderboard } from "./components/team/Leaderboard";
 
@@ -204,8 +204,7 @@ function Main({ user }: { user: User }) {
         )}
         {tab === "week" && <WeekView uid={uid} goals={data.goals} week={week} settings={data.settings} today={today} mode={weekMode} setMode={setWeekMode}
           team={team.me?.status === "active" && team.team ? { anchor: team.team.twelveStart ?? DEFAULT_TEAM_START, name: team.team.name } : null} />}
-        {tab === "team" && leader && <TeamView uid={uid} t={team} today={today} announcements={announcements} events={events} />}
-        {tab === "team" && !leader && sponsor && <SponsorView t={team} today={today} header={<h2 className="people-title">My organization</h2>} />}
+        {tab === "team" && teamTab && <TeamView uid={uid} t={team} today={today} announcements={announcements} events={events} />}
         {tab === "history" && <HistoryView tasks={data.tasks} goals={data.goals} stats={data.stats} today={today} streak={streak}
           team={tStreak ? { streak: tStreak, badges, onTime: onTime!, deadline, freeDay, joinedDay } : null}
           extra={inOffice ? <Leaderboard t={team} uid={uid} today={today} onBoard={onBoard} onJoin={joinBoard} /> : null} />}

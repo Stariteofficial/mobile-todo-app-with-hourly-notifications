@@ -8,31 +8,29 @@ import {
 import { addToCalendar, eventWhen } from "./TeamCards";
 
 /** Team tab → News: announcements (with who has seen them) and the Upcoming list. */
-export function News({ t, today, announcements, events }: { t: TeamState; today: string; announcements: Announcement[]; events: TeamEvent[] }) {
+export function News({ t, today, announcements, events, readOnly }: { t: TeamState; today: string; announcements: Announcement[]; events: TeamEvent[]; readOnly?: boolean }) {
   const me = t.me!;
   const owner = me.role === "owner";
   const mine = officesLedBy(me, t.offices);
-  const [form, setForm] = useState<"announcement" | "event" | null>(null);
   const officeName = (id: string | null) => (id ? t.offices.find((o) => o.id === id)?.name ?? "" : "Everyone");
   const upcoming = events.filter((e) => e.day >= today).sort((a, b) => (a.day + (a.time ?? "")).localeCompare(b.day + (b.time ?? "")));
   // Leaders see birthdays coming up in the offices they lead.
   const people = t.members.filter((m) => m.status === "active" && m.uid !== me.uid && (owner || m.officeId === me.officeId));
-  const birthdays = upcomingBirthdays(people, today, 7);
-  const canDelete = (p: { by: string }) => p.by === me.uid || owner;
+  const birthdays = readOnly ? [] : upcomingBirthdays(people, today, 7);
+  const canDelete = (p: { by: string }) => !readOnly && (p.by === me.uid || owner);
 
-  if (form) return <PostForm t={t} kind={form} today={today} onDone={() => setForm(null)} />;
+  const announce = (
+    <>
+      <div className="section-title">Announcements</div>
+      {announcements.length === 0 && <p className="muted small">Nothing posted yet.{readOnly ? "" : " Tap + to post one. It shows at the top of Today until each member taps “Got it”."}</p>}
+      {announcements.map((a) => readOnly
+        ? <ReadOnlyAnnouncement key={a.id} a={a} officeName={officeName(a.officeId)} />
+        : <AnnouncementRow key={a.id} t={t} a={a} officeName={officeName(a.officeId)} canDelete={canDelete(a)} />)}
+    </>
+  );
   return (
     <div className="news">
-      <div className="actions">
-        <button className="primary" onClick={() => setForm("announcement")}>📌 Post an announcement</button>
-        <button onClick={() => setForm("event")}>📅 Add to Upcoming</button>
-      </div>
-
-      <div className="section-title">Announcements</div>
-      {announcements.length === 0 && <p className="muted small">Nothing posted yet. Announcements show at the top of Today until each member taps “Got it”.</p>}
-      {announcements.map((a) => <AnnouncementRow key={a.id} t={t} a={a} officeName={officeName(a.officeId)} canDelete={canDelete(a)} />)}
-
-      <div className="section-title">Upcoming</div>
+      <div className="section-title">Coming up</div>
       {upcoming.length === 0 && birthdays.length === 0 && <p className="muted small">No deadlines, meetings or events coming up.</p>}
       <div className="card-group">
         {upcoming.map((e) => (
@@ -56,7 +54,21 @@ export function News({ t, today, announcements, events }: { t: TeamState; today:
         ))}
       </div>
       {birthdays.length > 0 && <p className="muted small">Birthdays in the next 7 days are shown to leaders only, so you can plan something.</p>}
-      {mine.length === 0 && <p className="muted small">You don't lead an office.</p>}
+      {announce}
+      {!readOnly && mine.length === 0 && <p className="muted small">You don't lead an office.</p>}
+    </div>
+  );
+}
+
+function ReadOnlyAnnouncement({ a, officeName }: { a: Announcement; officeName: string }) {
+  return (
+    <div className="team-card announcement">
+      <div className="tc-head">
+        <span className="small strong tc-from"><Avatar uid={a.by} name={a.fromLabel} className="tiny" /> {a.fromLabel} → {officeName}</span>
+        <span className="small muted">{new Date(a.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+      </div>
+      <div className="tc-title">{a.title}</div>
+      {a.body && <div className="tc-body">{a.body}</div>}
     </div>
   );
 }
@@ -84,7 +96,7 @@ function AnnouncementRow({ t, a, officeName, canDelete }: { t: TeamState; a: Ann
   );
 }
 
-function PostForm({ t, kind, today, onDone }: { t: TeamState; kind: "announcement" | "event"; today: string; onDone: () => void }) {
+export function PostForm({ t, kind, today, onDone }: { t: TeamState; kind: "announcement" | "event"; today: string; onDone: () => void }) {
   const me = t.me!;
   const owner = me.role === "owner";
   const mine = officesLedBy(me, t.offices);
@@ -111,8 +123,8 @@ function PostForm({ t, kind, today, onDone }: { t: TeamState; kind: "announcemen
   const chip = (on: boolean) => `chip ${on ? "on" : ""}`;
   return (
     <div className="assign">
-      <button className="link back" onClick={onDone}>‹ News</button>
-      <h2 className="assign-title">{kind === "announcement" ? "Post an announcement" : "Add to Upcoming"}</h2>
+      <button className="link back" onClick={onDone}>‹ Team</button>
+      <h2 className="assign-title">{kind === "announcement" ? "Post an announcement" : "Add an event"}</h2>
       <div className="card-group pad form">
         <label><span>{kind === "announcement" ? "Title" : "What"}</span>
           <input autoFocus value={title} maxLength={120} placeholder={kind === "announcement" ? "e.g. Office closed on Friday" : "e.g. Monthly team meeting"} onChange={(e) => setTitle(e.target.value)} /></label>

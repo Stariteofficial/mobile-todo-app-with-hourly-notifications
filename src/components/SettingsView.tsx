@@ -9,6 +9,7 @@ import { playTick, setSoundOn, soundOn } from "../sound";
 import { quoteOn, setQuoteOn } from "../quotes";
 import { TeamState } from "../team";
 import { TeamSettings } from "./team/TeamSettings";
+import { OwnerTeamSettings } from "./team/TeamView";
 import { TwoStepSettings } from "./TwoStep";
 import { HelpView } from "./Guide";
 import { CURRENT, updateLink } from "../update";
@@ -169,6 +170,7 @@ export function SettingsView({ uid, user, settings, tasks, team, update, onTour 
       )}
 
       <TeamSettings uid={uid} t={team} />
+      <OwnerTeamSettings t={team} uid={uid} />
 
       {/* 2-step verification is offered to the team owner only, for now. */}
       {team.me?.role === "owner" && team.me.status === "active" && <TwoStepSettings user={user} />}

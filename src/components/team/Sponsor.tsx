@@ -134,56 +134,7 @@ export function SponsorRequests({ t }: { t: TeamState }) {
   );
 }
 
-/**
- * Team tab → the organization: one person (or the whole team) at the top and the people they sponsored below,
- * as circles. Tap a circle to go a level down; the path at the top goes back up. Below it, a sponsor's weekly
- * report and the tasks they sent. The owner can switch between their own organization and the whole team.
- */
-export function SponsorView({ t, today, header }: { t: TeamState; today: string; header?: ReactNode }) {
-  const me = t.me!;
-  const owner = me.role === "owner";
-  const people = useMyPeople(t);
-  const list = people.map((p) => p.m);
-  const [mode, setModeState] = useState<"mine" | "team">(() => (owner && localStorage.getItem(ORG_MODE) === "team" ? "team" : "mine"));
-  const setMode = (m: "mine" | "team") => { setModeState(m); localStorage.setItem(ORG_MODE, m); };
-  const [person, setPerson] = useState<string | null>(null);
-  const [assigning, setAssigning] = useState(false);
-  const [report, setReport] = useState(false);
-  const active = t.members.filter((m) => m.status === "active");
-  const shown = mode === "team" ? active : [me, ...list];
-  const statuses = useStatusesOf(t.teamId, shown.map((m) => m.uid));
-  const assignments = useAssignments(t.teamId, isLeader(me), me.uid);
-
-  const personM = person ? active.find((m) => m.uid === person) : null;
-  if (personM) return <MemberDay t={t} m={personM} status={statuses[personM.uid]} today={today} onBack={() => setPerson(null)} />;
-  if (assigning) return <AssignForm t={t} today={today} sponsees={list} onDone={() => setAssigning(false)} />;
-  if (report) return <Report t={t} today={today} statuses={statuses} sponsees={list} onBack={() => setReport(false)} />;
-
-  const mine = assignments.filter((a) => a.by === me.uid && a.recipients.some((r) => list.some((m) => m.uid === r)));
-  return (
-    <div className="settings team">
-      {header}
-      {owner && (
-        <div className="seg org-switch">
-          <button className={mode === "mine" ? "on" : ""} onClick={() => setMode("mine")}>Mine</button>
-          <button className={mode === "team" ? "on" : ""} onClick={() => setMode("team")}>Whole team</button>
-        </div>
-      )}
-      <OrgTree key={mode} t={t} today={today} mode={mode} statuses={statuses} onOpen={setPerson} />
-      {mode === "mine" && people.length > 0 && (
-        <>
-          <button className="report-link" onClick={() => setReport(true)}>
-            📊 {parseDay(today).getDay() === 1 ? "Last week's report is ready" : "Weekly report"}
-          </button>
-          <h2>Sent by you</h2>
-          <AssignedList t={t} list={mine} today={today} onNew={() => setAssigning(true)} />
-        </>
-      )}
-    </div>
-  );
-}
-
-const ORG_MODE = "lumitrack.orgMode";
+export const ORG_MODE = "lumitrack.orgMode";
 const TEAM = "__team__";
 const RING: Record<string, string> = { out: "#22A06B", in: "#0E7C86", late: "#E8833A", none: "#B8C0C4", free: "#B8C0C4", empty: "#B8C0C4" };
 // Tree layout, in pixels at 100% zoom.
@@ -191,8 +142,12 @@ const COL = 64, ROW = 100, PAD = 8;
 
 type Node = { id: string; m: Member | null; kids: Node[]; hidden: number; depth: number; x: number };
 
-function OrgTree({ t, today, mode, statuses, onOpen }: {
-  t: TeamState; today: string; mode: "mine" | "team"; statuses: Record<string, MemberStatus>; onOpen: (uid: string) => void;
+/**
+ * The organization as a tree of circles. `search` opens the branches down to everyone whose name matches,
+ * highlights the path to them and fades the rest. Tapping a circle calls onPick.
+ */
+export function OrgTree({ t, today, mode, statuses, onPick, search = "" }: {
+  t: TeamState; today: string; mode: "mine" | "team"; statuses: Record<string, MemberStatus>; onPick: (uid: string) => void; search?: string;
 }) {
   const me = t.me!;
   const deadline = t.team?.checkInDeadline ?? "12:00";
@@ -206,7 +161,6 @@ function OrgTree({ t, today, mode, statuses, onOpen }: {
   const office = (m: Member) => t.offices.find((o) => o.id === m.officeId)?.name;
 
   const [open, setOpen] = useState<Set<string>>(new Set()); // folded branches the person opened
-  const [picked, setPicked] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number | null>(null); // null = fit to the screen
   const box = useRef<HTMLDivElement>(null);
   const [boxW, setBoxW] = useState(340);
@@ -215,6 +169,19 @@ function OrgTree({ t, today, mode, statuses, onOpen }: {
   const loose = active.filter((m) => !linked(m) && under(m.uid) === 0 && m.role !== "owner");
   const limit = mode === "team" ? 2 : 3; // levels shown below the top before branches fold
 
+  // Search: who matches in this tree, and everyone above them (to open and highlight the way down).
+  const q = search.trim().toLowerCase();
+  const rootId = mode === "team" ? TEAM : me.uid;
+  const inTree = mode === "team" ? active.filter((m) => linked(m) || under(m.uid) > 0) : [me, ...downlineOf(me.uid, active).map((d) => byId(d.uid)!).filter(Boolean)];
+  const matches = q ? inTree.filter((m) => m.name.toLowerCase().includes(q)) : [];
+  const above = (m: Member) => {
+    const up: string[] = [];
+    for (let u = m; u && u.uid !== rootId && linked(u); u = byId(u.sponsorUid!)!) { up.unshift(u.sponsorUid!); if (up.length > 50) break; }
+    return up.filter((u) => u !== rootId);
+  };
+  const path = new Set<string>();
+  matches.forEach((m) => { path.add(m.uid); above(m).forEach((u) => path.add(u)); });
+
   // Build the visible tree, then place it: leaves side by side, each parent centred over its children.
   let leaf = 0;
   const seen = new Set<string>();
@@ -222,7 +189,7 @@ function OrgTree({ t, today, mode, statuses, onOpen }: {
     seen.add(id);
     let kids = id === TEAM ? tops : kidsOf(id).filter((k) => !seen.has(k.uid));
     let hidden = 0;
-    if (depth >= limit && kids.length && !open.has(id)) { hidden = under(id); kids = []; }
+    if (depth >= limit && kids.length && !open.has(id) && !(q && path.has(id) && !matches.some((m) => m.uid === id))) { hidden = under(id); kids = []; }
     const n: Node = { id, m, kids: kids.map((k) => build(k.uid, k, depth + 1)), hidden, depth, x: 0 };
     n.x = n.kids.length ? (n.kids[0].x + n.kids[n.kids.length - 1].x) / 2 : leaf++;
     return n;
@@ -259,6 +226,11 @@ function OrgTree({ t, today, mode, statuses, onOpen }: {
     return () => { window.removeEventListener("resize", measure); el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); };
   }, []);
   const fit = Math.max(0.72, Math.min(1.15, boxW / w));
+  // Bring the first match into view.
+  useEffect(() => {
+    if (!q) return;
+    box.current?.querySelector(".org-node.found")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [q, matches.length]);
   const z = zoom ?? fit;
 
   // The numbers at the top.
@@ -269,7 +241,6 @@ function OrgTree({ t, today, mode, statuses, onOpen }: {
     ? [[String(active.length), active.length === 1 ? "member" : "members"], [String(tops.length), tops.length === 1 ? "organization" : "organizations"], [String(loose.length), "no sponsor yet"]]
     : [[String(below.length), "in your organization"], [String(kidsOf(me.uid).length), "sponsored by you"], [`${done}/${below.length}`, "checked in today"]];
   const upline = mode === "mine" ? [...(me.sponsorLine ?? [])].reverse().map((u) => byId(u)?.name).filter(Boolean) as string[] : [];
-  const pickedM = picked ? byId(picked) : null;
 
   return (
     <div className="org">
@@ -280,6 +251,20 @@ function OrgTree({ t, today, mode, statuses, onOpen }: {
         {stats.map(([n, l]) => <div key={l}><b>{n}</b><span>{l}</span></div>)}
       </div>
 
+      {q && (
+        <div className="org-found small">
+          {matches.length === 0 ? <span className="muted">No one called “{search.trim()}” in this tree.</span> : (
+            <>
+              <span className="muted">{matches.length} {matches.length === 1 ? "match" : "matches"} · </span>
+              {matches.slice(0, 4).map((m, i) => (
+                <span key={m.uid}>{i > 0 ? " · " : ""}<button className="link" onClick={() => onPick(m.uid)}>{m.name}</button>
+                  {matches.length === 1 && <span className="muted"> · {[office(m), [mode === "team" ? t.team?.name : "You", ...above(m).map((u) => first(byId(u)?.name ?? "")), first(m.name)].filter(Boolean).join(" → ")].filter(Boolean).join(" · ")}</span>}
+                </span>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       {all.length === 1 ? (
         <p className="muted small center org-empty">
           {mode === "team" ? "No one has a sponsor yet." : "No one yet. Share your sponsor code from Settings → Team → My sponsor."}
@@ -292,7 +277,7 @@ function OrgTree({ t, today, mode, statuses, onOpen }: {
                 <svg width={w} height={h} className="org-lines">
                   {all.flatMap((n) => n.kids.map((k) => {
                     const x1 = px(n), y1 = py(n) + size(n) + 26, x2 = px(k), y2 = py(k) - 4, my = (y1 + y2) / 2;
-                    return <path key={n.id + k.id} d={`M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`} />;
+                    return <path key={n.id + k.id} className={q && path.has(k.id) ? "hi" : ""} d={`M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`} />;
                   }))}
                 </svg>
                 {all.map((n) => {
@@ -305,10 +290,11 @@ function OrgTree({ t, today, mode, statuses, onOpen }: {
                     </div>
                   );
                   const st = state(m);
+                  const found = matches.some((x) => x.uid === m.uid);
                   return (
-                    <div key={n.id} className="org-node" style={{ left, top, width: COL }}>
+                    <div key={n.id} className={`org-node ${found ? "found" : ""} ${q && !path.has(m.uid) && n.depth > 0 ? "dim" : ""}`} style={{ left, top, width: COL }}>
                       <button className={`org-circle ${n.depth === 0 && mode === "mine" ? "me" : ""}`} style={{ width: size(n), height: size(n), borderColor: RING[st] }}
-                        onClick={() => setPicked(m.uid)} aria-label={m.name}>
+                        onClick={() => onPick(m.uid)} aria-label={m.name}>
                         <Avatar uid={m.uid} name={m.name} className="fill" />
                         <span className="org-dot" style={{ background: RING[st] }} />
                         {warn(m) && <span className="org-warn" title="No check-in for 3+ days">⚠</span>}
@@ -355,24 +341,6 @@ function OrgTree({ t, today, mode, statuses, onOpen }: {
         </>
       )}
 
-      {pickedM && (
-        <div className="sheet-back" onClick={() => setPicked(null)}>
-          <div className="sheet org-sheet" onClick={(e) => e.stopPropagation()}>
-            <span className="org-circle big" style={{ borderColor: RING[state(pickedM)] }}><Avatar uid={pickedM.uid} name={pickedM.name} className="fill" /></span>
-            <div className="org-name">{pickedM.uid === me.uid ? "You" : pickedM.name}</div>
-            <div className="muted small center">
-              {warn(pickedM) ? `No check-in for ${missedFor(pickedM, statuses[pickedM.uid], today)} days` : stateText(state(pickedM), statuses[pickedM.uid]) || "Not checked in"}
-              {office(pickedM) ? ` · ${office(pickedM)}` : ""}
-              {under(pickedM.uid) ? ` · ${under(pickedM.uid)} in their organization` : ""}
-            </div>
-            <div className="org-actions">
-              {pickedM.uid !== me.uid && <WhatsAppChip teamId={t.teamId!} m={pickedM} />}
-              {pickedM.uid !== me.uid && <button className="primary" onClick={() => { setPicked(null); onOpen(pickedM.uid); }}>View day</button>}
-              <button onClick={() => setPicked(null)}>Close</button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
